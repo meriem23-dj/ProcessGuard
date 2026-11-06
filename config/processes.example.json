@@ -1,0 +1,82 @@
+{
+  "supervisor": {
+    "check_interval": 2,
+    "shutdown_timeout": 5,
+    "log_level": "INFO"
+  },
+
+  "security": {
+    "whitelist_enabled": true,
+    "verify_hash": false,
+    "suspicious_paths": [
+      "/tmp",
+      "/dev/shm"
+    ],
+    "max_children": 10
+  },
+
+  "monitoring": {
+    "cpu_enabled": true,
+    "memory_enabled": true,
+    "network_enabled": true,
+    "process_tree_enabled": true,
+    "zombie_detection": true,
+    "orphan_detection": true
+  },
+
+  "processes": [
+    {
+      "id": "app1",
+      "name": "Application 1",
+      "executable": "/usr/bin/python3",
+      "args": ["script1.py"],
+      "working_directory": "/home/kali/project",
+
+      "enabled": true,
+      "auto_start": true,
+
+      "timeout": 60,
+      "stop_grace_period": 5,
+
+      "restart": {
+        "enabled": true,
+        "max_attempts": 3,
+        "delay": 2
+      },
+
+      "monitoring": {
+        "heartbeat_enabled": true,
+        "heartbeat_timeout": 10,
+        "max_cpu_percent": 80,
+        "max_memory_mb": 300
+      }
+    },
+
+    {
+      "id": "app2",
+      "name": "Application 2",
+      "executable": "/usr/bin/sleep",
+      "args": ["120"],
+      "working_directory": "/home/kali/project",
+
+      "enabled": true,
+      "auto_start": false,
+
+      "timeout": 150,
+      "stop_grace_period": 5,
+
+      "restart": {
+        "enabled": false,
+        "max_attempts": 0,
+        "delay": 0
+      },
+
+      "monitoring": {
+        "heartbeat_enabled": false,
+        "heartbeat_timeout": 0,
+        "max_cpu_percent": 50,
+        "max_memory_mb": 100
+      }
+    }
+  ]
+}
