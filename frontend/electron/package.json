@@ -1,0 +1,12 @@
+{
+  "name": "processguard-desktop",
+  "version": "0.1.0",
+  "description": "Interface desktop de ProcessGuard",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^28.3.3"
+  }
+}

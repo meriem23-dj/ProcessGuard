@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ProcessGuard - Dashboard</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/components.css">
+  <style>
+    .overview-table {
+      width: 100%;
+      background: white;
+      border-radius: 16px;
+      border-collapse: separate;
+      border-spacing: 0;
+      overflow: hidden;
+      box-shadow: 0 4px 20px rgba(7, 45, 105, 0.05);
+    }
+    .overview-table th {
+      background: #f0f7fc;
+      color: var(--color-navy-blue);
+      padding: 16px 20px;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      text-align: left;
+      border-bottom: 1px solid #ddecfa;
+    }
+    .overview-table td {
+      padding: 16px 20px;
+      font-size: 0.92rem;
+      border-bottom: 1px solid #edf4fa;
+      color: #2c4468;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .status-running {
+      background: rgba(0, 229, 255, 0.15);
+      color: #008899;
+    }
+    .status-stopped {
+      background: #f0f3f8;
+      color: #7489a7;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Barre de navigation latérale : Navy Blue (#072D69) -->
+    <aside class="sidebar">
+      <div>
+        <div class="sidebar-brand">
+          <svg class="shield-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+          <h1>ProcessGuard</h1>
+        </div>
+
+        <ul class="nav-list">
+          <li class="nav-item active">
+            <a href="dashboard.html">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+              Tableau de bord
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="processes.html">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
+              Processus
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="security.html">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              Sécurité & Alertes
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="logs.html">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              Journaux (Logs)
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="configuration.html">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              Configuration
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div class="sidebar-footer">
+        <a href="index.html" style="color: var(--color-text-muted); text-decoration: none; display: flex; align-items: center; gap: 8px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+          Accueil
+        </a>
+        <span>v0.1.0</span>
+      </div>
+    </aside>
+
+    <!-- Zone principale : Fond Seal Blue (#DBF2FC) -->
+    <main class="main-wrapper">
+      <div class="page-header">
+        <div>
+          <h2 class="page-title">Tableau de bord</h2>
+          <p style="color: #60799f; font-size: 0.95rem;">Vue d'ensemble et état de santé du superviseur</p>
+        </div>
+        <button class="btn-primary" onclick="alert('Arrêt d\'urgence déclenché')">Arrêt Global</button>
+      </div>
+
+      <!-- Métriques synthétiques -->
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <span class="card-label">Processus Actifs</span>
+          <span class="card-value" style="color: #008899;">1</span>
+        </div>
+        <div class="metric-card">
+          <span class="card-label">Total Supervisés</span>
+          <span class="card-value">2</span>
+        </div>
+        <div class="metric-card">
+          <span class="card-label">CPU Global</span>
+          <span class="card-value">1.4%</span>
+        </div>
+        <div class="metric-card alert-card">
+          <span class="card-label">Alertes Sécurité</span>
+          <span class="card-value">0</span>
+        </div>
+      </div>
+
+      <!-- Liste sommaire -->
+      <div style="margin-top: 10px;">
+        <h3 style="color: var(--color-navy-blue); margin-bottom: 16px; font-size: 1.15rem;">État des services</h3>
+        <table class="overview-table">
+          <thead>
+            <tr>
+              <th>Identifiant</th>
+              <th>Nom</th>
+              <th>Exécutable</th>
+              <th>État</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>app1</strong></td>
+              <td>Application 1</td>
+              <td><code>/usr/bin/python3</code></td>
+              <td><span class="status-pill status-running">● RUNNING</span></td>
+              <td><button class="btn-primary" style="padding: 6px 14px; font-size: 0.8rem;">Arrêter</button></td>
+            </tr>
+            <tr>
+              <td><strong>app2</strong></td>
+              <td>Application 2</td>
+              <td><code>/usr/bin/sleep</code></td>
+              <td><span class="status-pill status-stopped">○ STOPPED</span></td>
+              <td><button class="btn-primary" style="padding: 6px 14px; font-size: 0.8rem; background: #60799f;">Démarrer</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
+
