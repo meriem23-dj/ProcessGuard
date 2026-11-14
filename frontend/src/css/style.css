@@ -68,9 +68,9 @@ html, body {
 
 .welcome-card {
   display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  width: 92%;
-  max-width: 1160px;
+  grid-template-columns: 1.15fr 1fr;
+  width: 100%;
+  max-width: 1100px;
   height: 560px;
   background-color: var(--color-navy-blue);
   border-radius: var(--radius-card);
@@ -82,9 +82,10 @@ html, body {
 
 /* --- Left Column: Info & Slider --- */
 .card-content {
-  padding: 48px 50px 44px;
+  padding: 50px 52px;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   background: linear-gradient(145deg, var(--color-navy-blue-dark) 0%, var(--color-navy-blue) 60%, var(--color-navy-blue-card) 100%);
   position: relative;
   z-index: 2;
@@ -95,7 +96,6 @@ html, body {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 20px;
 }
 
 .brand-icon {
@@ -114,10 +114,8 @@ html, body {
 
 /* Main Titles */
 .welcome-headline {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+  margin-top: 12px;
+  margin-bottom: auto;
 }
 
 .status-badge {
@@ -131,9 +129,8 @@ html, body {
   color: var(--color-cyan);
   font-size: 0.8rem;
   font-weight: 600;
-  margin-bottom: 24px;
+  margin-bottom: 28px;
   backdrop-filter: blur(4px);
-  align-self: flex-start;
 }
 
 .status-badge .dot {
@@ -151,11 +148,11 @@ html, body {
 }
 
 .title-large {
-  font-size: 3.1rem;
-  line-height: 1.1;
+  font-size: 3rem;
+  line-height: 1.12;
   font-weight: 800;
   color: var(--color-text-white);
-  margin-bottom: 20px;
+  margin-bottom: 18px;
   letter-spacing: -0.03em;
 }
 
@@ -168,18 +165,18 @@ html, body {
   font-size: 0.95rem;
   line-height: 1.55;
   color: var(--color-text-muted);
+  max-width: 460px;
 }
 
 /* --- Slide to Enter Widget --- */
 .slider-container {
-  margin-top: 32px;
-  flex-shrink: 0;
+  margin-top: 28px;
 }
 
 .slider-track {
   position: relative;
   width: 100%;
-  max-width: 340px;
+  max-width: 350px;
   height: 60px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -263,13 +260,13 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(180deg, #9fd4f0 0%, #b8dff5 100%);
+  background-color: #a4d8f5; /* Ton doux accordé au fond vidéo */
 }
 
 .mascot-video {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   object-position: center;
   display: block;
 }
@@ -280,3 +277,4 @@ html, body {
   transform: scale(0.97);
   transition: opacity 0.4s ease, transform 0.4s ease;
 }
+
