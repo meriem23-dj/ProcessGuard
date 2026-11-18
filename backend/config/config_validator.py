@@ -1,67 +1,92 @@
 """
 Module de validation de la configuration de ProcessGuard (F02).
 Prend en charge le schéma étendu complet (sections supervisor, security, monitoring, processes).
+Gère la collecte groupée de toutes les erreurs, le contrôle d'unicité (id et name),
+et la vérification d'existence/droits d'exécution des binaires (os.access avec os.X_OK).
 """
 
+import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+import shutil
+from typing import Any, Dict, List, Optional, Set
 from backend.config import ConfigValidationError
 
 
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 
 
-def validate_supervisor_section(supervisor: Any) -> None:
+def validate_supervisor_section(supervisor: Any, errors: Optional[List[str]] = None) -> None:
     """Valide la section 'supervisor'."""
+    local_errors = errors if errors is not None else []
+
     if not isinstance(supervisor, dict):
-        raise ConfigValidationError("La section 'supervisor' doit être un objet JSON (dict).")
+        local_errors.append("La section 'supervisor' doit être un objet JSON (dict).")
+        if errors is None:
+            raise ConfigValidationError(local_errors[0])
+        return
 
     # check_interval ou poll_interval_s
     check_interval = supervisor.get("check_interval", supervisor.get("poll_interval_s"))
     if check_interval is None:
-        raise ConfigValidationError("Le champ 'check_interval' est obligatoire dans 'supervisor'.")
-    if not isinstance(check_interval, (int, float)) or check_interval <= 0:
-        raise ConfigValidationError("'check_interval' doit être un nombre strictement positif (> 0).")
+        local_errors.append("Le champ 'check_interval' est obligatoire dans 'supervisor'.")
+    elif not isinstance(check_interval, (int, float)) or check_interval <= 0:
+        local_errors.append("'check_interval' doit être un nombre strictement positif (> 0).")
 
     # shutdown_timeout
     if "shutdown_timeout" in supervisor:
         st = supervisor["shutdown_timeout"]
         if not isinstance(st, (int, float)) or st < 0:
-            raise ConfigValidationError("'shutdown_timeout' doit être un nombre positif ou nul.")
+            local_errors.append("'shutdown_timeout' doit être un nombre positif ou nul.")
 
     # log_level
     if "log_level" in supervisor:
         ll = str(supervisor["log_level"]).upper()
         if ll not in VALID_LOG_LEVELS:
-            raise ConfigValidationError(f"'log_level' invalide ({ll}). Valeurs attendues : {VALID_LOG_LEVELS}")
+            local_errors.append(f"'log_level' invalide ({ll}). Valeurs attendues : {VALID_LOG_LEVELS}")
+
+    if errors is None and local_errors:
+        raise ConfigValidationError("\n".join(local_errors))
 
 
-def validate_security_section(security: Any) -> None:
+def validate_security_section(security: Any, errors: Optional[List[str]] = None) -> None:
     """Valide la section globale 'security'."""
+    local_errors = errors if errors is not None else []
+
     if not isinstance(security, dict):
-        raise ConfigValidationError("La section 'security' doit être un objet JSON.")
+        local_errors.append("La section 'security' doit être un objet JSON.")
+        if errors is None:
+            raise ConfigValidationError(local_errors[0])
+        return
 
     if "whitelist_enabled" in security and not isinstance(security["whitelist_enabled"], bool):
-        raise ConfigValidationError("'whitelist_enabled' doit être un booléen.")
+        local_errors.append("'whitelist_enabled' doit être un booléen.")
 
     if "verify_hash" in security and not isinstance(security["verify_hash"], bool):
-        raise ConfigValidationError("'verify_hash' doit être un booléen.")
+        local_errors.append("'verify_hash' doit être un booléen.")
 
     if "suspicious_paths" in security:
         sp = security["suspicious_paths"]
         if not isinstance(sp, list) or not all(isinstance(p, str) for p in sp):
-            raise ConfigValidationError("'suspicious_paths' doit être une liste de chaînes (chemins).")
+            local_errors.append("'suspicious_paths' doit être une liste de chaînes (chemins).")
 
     if "max_children" in security:
         mc = security["max_children"]
         if not isinstance(mc, int) or mc < 0:
-            raise ConfigValidationError("'max_children' doit être un entier positif ou nul.")
+            local_errors.append("'max_children' doit être un entier positif ou nul.")
+
+    if errors is None and local_errors:
+        raise ConfigValidationError("\n".join(local_errors))
 
 
-def validate_monitoring_section(monitoring: Any) -> None:
+def validate_monitoring_section(monitoring: Any, errors: Optional[List[str]] = None) -> None:
     """Valide la section globale 'monitoring'."""
+    local_errors = errors if errors is not None else []
+
     if not isinstance(monitoring, dict):
-        raise ConfigValidationError("La section 'monitoring' doit être un objet JSON.")
+        local_errors.append("La section 'monitoring' doit être un objet JSON.")
+        if errors is None:
+            raise ConfigValidationError(local_errors[0])
+        return
 
     boolean_fields = [
         "cpu_enabled",
@@ -69,139 +94,197 @@ def validate_monitoring_section(monitoring: Any) -> None:
         "network_enabled",
         "process_tree_enabled",
         "zombie_detection",
-        "orphan_detection"
+        "orphan_detection",
     ]
     for bf in boolean_fields:
         if bf in monitoring and not isinstance(monitoring[bf], bool):
-            raise ConfigValidationError(f"'{bf}' dans la section 'monitoring' doit être un booléen.")
+            local_errors.append(f"'{bf}' dans la section 'monitoring' doit être un booléen.")
+
+    if errors is None and local_errors:
+        raise ConfigValidationError("\n".join(local_errors))
 
 
-def validate_process_item(proc: Any, index: int, check_paths: bool = False) -> None:
+def validate_process_item(
+    proc: Any,
+    index: int,
+    check_paths: bool = False,
+    errors: Optional[List[str]] = None,
+) -> None:
     """Valide un élément de la liste 'processes' (ou 'applications')."""
+    local_errors = errors if errors is not None else []
+
     if not isinstance(proc, dict):
-        raise ConfigValidationError(f"Le processus à l'index {index} doit être un objet JSON.")
+        local_errors.append(f"Le processus à l'index {index} doit être un objet JSON.")
+        if errors is None:
+            raise ConfigValidationError(local_errors[0])
+        return
 
     # Validation id
-    if "id" not in proc or not isinstance(proc["id"], str) or not proc["id"].strip():
-        raise ConfigValidationError(f"Le processus #{index} doit avoir un 'id' (chaîne non vide).")
+    proc_id = proc.get("id")
+    if not proc_id or not isinstance(proc_id, str) or not proc_id.strip():
+        local_errors.append(f"Le processus #{index} doit avoir un 'id' (chaîne non vide).")
+        proc_id = f"#{index}"
 
     # Validation name
     if "name" not in proc or not isinstance(proc["name"], str) or not proc["name"].strip():
-        raise ConfigValidationError(f"Le nom du processus '{proc.get('id')}' doit être une chaîne non vide.")
+        local_errors.append(f"Le nom du processus '{proc_id}' doit être une chaîne non vide.")
 
     # executable ou command
     exe = proc.get("executable", proc.get("command"))
     if not exe or not isinstance(exe, str) or not exe.strip():
-        raise ConfigValidationError(f"Le champ 'executable' du processus '{proc['id']}' doit être une chaîne non vide.")
+        local_errors.append(f"Le champ 'executable' du processus '{proc_id}' doit être une chaîne non vide.")
+    elif check_paths:
+        # Contrôle d'existence physique et des droits d'exécution (os.access avec os.X_OK)
+        resolved_exe = shutil.which(exe) if not Path(exe).is_absolute() else exe
+        if not resolved_exe or not Path(resolved_exe).exists():
+            local_errors.append(f"L'exécutable '{exe}' du processus '{proc_id}' n'existe pas.")
+        elif not os.access(resolved_exe, os.X_OK):
+            local_errors.append(f"L'exécutable '{exe}' du processus '{proc_id}' n'a pas les droits d'exécution (os.X_OK manquant).")
 
     # args -> shell=True strictement interdit
     if "args" not in proc or not isinstance(proc["args"], list) or not all(isinstance(a, str) for a in proc["args"]):
-        raise ConfigValidationError(f"Les 'args' du processus '{proc['id']}' doivent être une liste de chaînes (shell=True interdit).")
+        local_errors.append(f"Les 'args' du processus '{proc_id}' doivent être une liste de chaînes (shell=True interdit).")
 
     # working_directory / cwd
     work_dir = proc.get("working_directory", proc.get("cwd"))
     if work_dir is not None and not isinstance(work_dir, str):
-        raise ConfigValidationError(f"'working_directory' pour '{proc['id']}' doit être une chaîne.")
+        local_errors.append(f"'working_directory' pour '{proc_id}' doit être une chaîne.")
+    elif check_paths and work_dir and work_dir not in (".", ""):
+        p = Path(work_dir)
+        if not p.exists() or not p.is_dir():
+            local_errors.append(f"Le dossier de travail '{work_dir}' pour '{proc_id}' n'existe pas.")
 
     # Flags optionnels
     if "enabled" in proc and not isinstance(proc["enabled"], bool):
-        raise ConfigValidationError(f"'enabled' pour '{proc['id']}' doit être un booléen.")
+        local_errors.append(f"'enabled' pour '{proc_id}' doit être un booléen.")
     if "auto_start" in proc and not isinstance(proc["auto_start"], bool):
-        raise ConfigValidationError(f"'auto_start' pour '{proc['id']}' doit être un booléen.")
+        local_errors.append(f"'auto_start' pour '{proc_id}' doit être un booléen.")
 
     # Timeouts
     timeout = proc.get("timeout", proc.get("timeout_s"))
     if timeout is not None:
         if not isinstance(timeout, (int, float)) or timeout <= 0:
-            raise ConfigValidationError(f"'timeout' pour '{proc['id']}' doit être un nombre strictement positif.")
+            local_errors.append(f"'timeout' pour '{proc_id}' doit être un nombre strictement positif.")
 
     grace = proc.get("stop_grace_period", proc.get("stop_grace_s"))
     if grace is not None:
         if not isinstance(grace, (int, float)) or grace < 0:
-            raise ConfigValidationError(f"'stop_grace_period' pour '{proc['id']}' doit être un nombre positif ou nul.")
+            local_errors.append(f"'stop_grace_period' pour '{proc_id}' doit être un nombre positif ou nul.")
 
     # Restart
     if "restart" in proc:
         rst = proc["restart"]
         if not isinstance(rst, dict):
-            raise ConfigValidationError(f"Le bloc 'restart' pour '{proc['id']}' doit être un objet.")
-        if "enabled" in rst and not isinstance(rst["enabled"], bool):
-            raise ConfigValidationError(f"'restart.enabled' pour '{proc['id']}' doit être un booléen.")
-        
-        max_att = rst.get("max_attempts", rst.get("max_restarts"))
-        if max_att is not None and (not isinstance(max_att, int) or max_att < 0):
-            raise ConfigValidationError(f"'restart.max_attempts' pour '{proc['id']}' doit être un entier positif ou nul.")
-        
-        delay = rst.get("delay", rst.get("delay_s"))
-        if delay is not None and (not isinstance(delay, (int, float)) or delay < 0):
-            raise ConfigValidationError(f"'restart.delay' pour '{proc['id']}' doit être un nombre positif ou nul.")
+            local_errors.append(f"Le bloc 'restart' pour '{proc_id}' doit être un objet.")
+        else:
+            if "enabled" in rst and not isinstance(rst["enabled"], bool):
+                local_errors.append(f"'restart.enabled' pour '{proc_id}' doit être un booléen.")
+
+            max_att = rst.get("max_attempts", rst.get("max_restarts"))
+            if max_att is not None and (not isinstance(max_att, int) or max_att < 0):
+                local_errors.append(f"'restart.max_attempts' pour '{proc_id}' doit être un entier positif ou nul.")
+
+            delay = rst.get("delay", rst.get("delay_s"))
+            if delay is not None and (not isinstance(delay, (int, float)) or delay < 0):
+                local_errors.append(f"'restart.delay' pour '{proc_id}' doit être un nombre positif ou nul.")
 
     # Monitoring par processus
     if "monitoring" in proc:
         pmon = proc["monitoring"]
         if not isinstance(pmon, dict):
-            raise ConfigValidationError(f"Le bloc 'monitoring' pour '{proc['id']}' doit être un objet.")
-        if "heartbeat_enabled" in pmon and not isinstance(pmon["heartbeat_enabled"], bool):
-            raise ConfigValidationError(f"'heartbeat_enabled' pour '{proc['id']}' doit être un booléen.")
-        if "heartbeat_timeout" in pmon:
-            hbt = pmon["heartbeat_timeout"]
-            if not isinstance(hbt, (int, float)) or hbt < 0:
-                raise ConfigValidationError(f"'heartbeat_timeout' pour '{proc['id']}' doit être un nombre positif ou nul.")
-        if "max_cpu_percent" in pmon:
-            cpu = pmon["max_cpu_percent"]
-            if not isinstance(cpu, (int, float)) or cpu <= 0:
-                raise ConfigValidationError(f"'max_cpu_percent' pour '{proc['id']}' doit être un nombre positif.")
-        if "max_memory_mb" in pmon:
-            mem = pmon["max_memory_mb"]
-            if not isinstance(mem, (int, float)) or mem <= 0:
-                raise ConfigValidationError(f"'max_memory_mb' pour '{proc['id']}' doit être un nombre positif.")
+            local_errors.append(f"Le bloc 'monitoring' pour '{proc_id}' doit être un objet.")
+        else:
+            if "heartbeat_enabled" in pmon and not isinstance(pmon["heartbeat_enabled"], bool):
+                local_errors.append(f"'heartbeat_enabled' pour '{proc_id}' doit être un booléen.")
+            if "heartbeat_timeout" in pmon:
+                hbt = pmon["heartbeat_timeout"]
+                if not isinstance(hbt, (int, float)) or hbt < 0:
+                    local_errors.append(f"'heartbeat_timeout' pour '{proc_id}' doit être un nombre positif ou nul.")
+            if "max_cpu_percent" in pmon:
+                cpu = pmon["max_cpu_percent"]
+                if not isinstance(cpu, (int, float)) or cpu <= 0:
+                    local_errors.append(f"'max_cpu_percent' pour '{proc_id}' doit être un nombre positif.")
+            if "max_memory_mb" in pmon:
+                mem = pmon["max_memory_mb"]
+                if not isinstance(mem, (int, float)) or mem <= 0:
+                    local_errors.append(f"'max_memory_mb' pour '{proc_id}' doit être un nombre positif.")
 
-    # Contrôle chemin physique si demandé
-    if check_paths and work_dir and work_dir not in (".", ""):
-        p = Path(work_dir)
-        if not p.exists() or not p.is_dir():
-            raise ConfigValidationError(f"Le dossier de travail '{work_dir}' pour '{proc['id']}' n'existe pas.")
+    if errors is None and local_errors:
+        raise ConfigValidationError("\n".join(local_errors))
 
 
 def validate_config(config_data: Any, check_paths: bool = False) -> Dict[str, Any]:
     """
     Valide l'ensemble d'un dictionnaire de configuration ProcessGuard.
     Supporte les formats 'processes' et 'applications'.
+    Collecte l'intégralité des erreurs de validation avant de lever une exception groupée.
+
+    :param config_data: Dictionnaire JSON représentant la configuration.
+    :param check_paths: Si True, vérifie l'existence physique des chemins et les droits d'exécution.
+    :return: Dictionnaire validé si aucune erreur n'a été trouvée.
+    :raises ConfigValidationError: Si une ou plusieurs erreurs de validation sont détectées.
     """
+    errors: List[str] = []
+
     if not isinstance(config_data, dict):
         raise ConfigValidationError("La configuration racine doit être un objet JSON (dict).")
 
-    # Validation supervisor
+    # 1. Validation de la section supervisor
     if "supervisor" not in config_data:
-        raise ConfigValidationError("La section 'supervisor' est obligatoire.")
-    validate_supervisor_section(config_data["supervisor"])
+        errors.append("La section 'supervisor' est obligatoire.")
+    else:
+        validate_supervisor_section(config_data["supervisor"], errors=errors)
 
-    # Validation security optionnelle ou globale
+    # 2. Validation section security (optionnelle)
     if "security" in config_data:
-        validate_security_section(config_data["security"])
+        validate_security_section(config_data["security"], errors=errors)
 
-    # Validation monitoring globale optionnelle
+    # 3. Validation section monitoring (optionnelle)
     if "monitoring" in config_data:
-        validate_monitoring_section(config_data["monitoring"])
+        validate_monitoring_section(config_data["monitoring"], errors=errors)
 
-    # Validation processes / applications
+    # 4. Validation des processus déclarés
     proc_list = config_data.get("processes", config_data.get("applications"))
     if proc_list is None:
-        raise ConfigValidationError("La configuration doit contenir une liste 'processes' (ou 'applications').")
-    if not isinstance(proc_list, list):
-        raise ConfigValidationError("Le champ 'processes' doit être une liste JSON.")
+        errors.append("La configuration doit contenir une liste 'processes' (ou 'applications').")
+    elif not isinstance(proc_list, list):
+        errors.append("Le champ 'processes' doit être une liste JSON.")
+    else:
+        proc_ids: Set[str] = set()
+        proc_names: Set[str] = set()
 
-    proc_ids = set()
-    for index, proc in enumerate(proc_list):
-        validate_process_item(proc, index, check_paths=check_paths)
-        pid = proc["id"]
-        if pid in proc_ids:
-            raise ConfigValidationError(f"L'identifiant '{pid}' est dupliqué. Les identifiants doivent être uniques.")
-        proc_ids.add(pid)
+        for index, proc in enumerate(proc_list):
+            validate_process_item(proc, index, check_paths=check_paths, errors=errors)
 
-        # Validation dépendances si présentes
-        for dep in proc.get("depends_on", []):
-            if dep == pid:
-                raise ConfigValidationError(f"Le processus '{pid}' ne peut pas dépendre de lui-même.")
+            if isinstance(proc, dict):
+                # Contrôle d'unicité sur l'ID
+                pid = proc.get("id")
+                if pid and isinstance(pid, str):
+                    if pid in proc_ids:
+                        errors.append(f"L'identifiant '{pid}' est dupliqué. Les identifiants doivent être uniques.")
+                    else:
+                        proc_ids.add(pid)
+
+                # Contrôle d'unicité sur le Nom
+                pname = proc.get("name")
+                if pname and isinstance(pname, str):
+                    if pname in proc_names:
+                        errors.append(f"Le nom '{pname}' est dupliqué. Les noms de processus doivent être uniques.")
+                    else:
+                        proc_names.add(pname)
+
+                # Contrôle des dépendances cycliques immédiates
+                for dep in proc.get("depends_on", []):
+                    if dep == pid:
+                        errors.append(f"Le processus '{pid}' ne peut pas dépendre de lui-même.")
+
+    # 5. Déclenchement de l'erreur groupée si des anomalies ont été relevées
+    if errors:
+        error_summary = "\n".join(f"- {err}" for err in errors)
+        raise ConfigValidationError(
+            f"La configuration contient {len(errors)} erreur(s) de validation :\n{error_summary}"
+        )
 
     return config_data
+
+

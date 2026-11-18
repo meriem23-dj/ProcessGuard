@@ -1,0 +1,25 @@
+=== Rapport d'exécution : demo_fork_children ===
+Date : 2026-11-13 10:17:48
+Commande : C:\Users\PC\AppData\Local\Programs\Python\Python314\python.exe D:\ProcessGuard\experiments\demo_fork_children.py 3 1
+Code retour : 0
+Code retour attendu : 0
+Durée : 1.25 secondes
+Succès : True
+
+--- STDOUT ---
+[demo_fork_children] Parent démarré avec PID=16940.
+[demo_fork_children] Lancement de 3 sous-processus enfants...
+[demo_fork_children] Enfant #1 créé avec succès (PID=5272).
+[demo_fork_children] Enfant #2 créé avec succès (PID=11624).
+[demo_fork_children] Enfant #3 créé avec succès (PID=2212).
+[demo_fork_children] Total enfants créés : 3. En attente de leur fin...
+  -> [Enfant #1] PID=5272 actif (Parent=16940)
+  -> [Enfant #2] PID=11624 actif (Parent=16940)
+  -> [Enfant #3] PID=2212 actif (Parent=16940)
+[demo_fork_children] Enfant #1 (PID=5272) s'est terminé proprement (Code 0).
+[demo_fork_children] Enfant #2 (PID=11624) s'est terminé proprement (Code 0).
+[demo_fork_children] Enfant #3 (PID=2212) s'est terminé proprement (Code 0).
+[demo_fork_children] Tous les enfants sont terminés. Sortie normale du parent (PID=16940).
+
+--- STDERR ---
+(vide)
