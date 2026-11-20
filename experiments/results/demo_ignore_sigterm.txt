@@ -1,0 +1,18 @@
+=== Rapport d'exécution : demo_ignore_sigterm ===
+Date : 2026-11-13 10:17:47
+Commande : C:\Users\PC\AppData\Local\Programs\Python\Python314\python.exe D:\ProcessGuard\experiments\demo_ignore_sigterm.py 2
+Code retour : 0
+Code retour attendu : 0
+Durée : 2.10 secondes
+Succès : True
+
+--- STDOUT ---
+[demo_ignore_sigterm] Démarrage du processus rebelle (PID=14968).
+[demo_ignore_sigterm] ATTENTION : Ce processus capture SIGTERM et refuse de quitter !
+[demo_ignore_sigterm] Seul un SIGKILL (signal 9) forcé peut m'interrompre.
+[demo_ignore_sigterm] Toujours vivant #1/2 (PID=14968)...
+[demo_ignore_sigterm] Toujours vivant #2/2 (PID=14968)...
+[demo_ignore_sigterm] Fin programmée après 2s.
+
+--- STDERR ---
+(vide)

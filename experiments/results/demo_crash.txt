@@ -1,0 +1,16 @@
+=== Rapport d'exécution : demo_crash ===
+Date : 2026-11-13 10:17:45
+Commande : C:\Users\PC\AppData\Local\Programs\Python\Python314\python.exe D:\ProcessGuard\experiments\demo_crash.py 0.5
+Code retour : 1
+Code retour attendu : 1
+Durée : 0.61 secondes
+Succès : True
+
+--- STDOUT ---
+[demo_crash] Démarrage du processus (PID=5140).
+[demo_crash] Fonctionnement normal pendant 0.5s...
+[demo_crash] Arrêt brutal du processus (Code 1).
+
+--- STDERR ---
+[demo_crash] [FATAL] Exception non gérée dans le thread principal (PID=5140) !
+[demo_crash] [TRACEBACK] ZeroDivisionError: division by zero

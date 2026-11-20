@@ -1,0 +1,17 @@
+=== Rapport d'exécution : demo_sleep ===
+Date : 2026-11-13 10:17:44
+Commande : C:\Users\PC\AppData\Local\Programs\Python\Python314\python.exe D:\ProcessGuard\experiments\demo_sleep.py 2
+Code retour : 0
+Code retour attendu : 0
+Durée : 2.13 secondes
+Succès : True
+
+--- STDOUT ---
+[demo_sleep] Démarrage du processus (PID=15672).
+[demo_sleep] Durée d'exécution configurée : 2 secondes.
+[demo_sleep] Battement de cœur #1/2 (PID=15672)
+[demo_sleep] Battement de cœur #2/2 (PID=15672)
+[demo_sleep] Fin normale de l'exécution après 2s.
+
+--- STDERR ---
+(vide)

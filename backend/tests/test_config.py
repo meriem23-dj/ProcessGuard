@@ -3,7 +3,9 @@ Tests unitaires pour le chargement et la validation de la configuration (T01, T0
 """
 
 import json
+import os
 from pathlib import Path
+import sys
 from backend.config import ConfigNotFoundError, ConfigValidationError
 from backend.config.config_loader import load_config
 from backend.config.config_validator import validate_config
@@ -75,3 +77,81 @@ def test_t02_duplicate_id():
         assert False, "Devrait lever ConfigValidationError"
     except ConfigValidationError as e:
         assert "dupliqué" in str(e)
+
+
+def test_t02_duplicate_name():
+    """T02 - Refuse les noms de processus dupliqués même avec des IDs distincts."""
+    bad_cfg = {
+        "supervisor": {"check_interval": 2},
+        "processes": [
+            {"id": "app1", "name": "Serveur Web", "executable": sys.executable, "args": []},
+            {"id": "app2", "name": "Serveur Web", "executable": sys.executable, "args": []}
+        ]
+    }
+    try:
+        validate_config(bad_cfg)
+        assert False, "Devrait lever ConfigValidationError pour les noms dupliqués"
+    except ConfigValidationError as e:
+        assert "Serveur Web" in str(e)
+        assert "dupliqué" in str(e)
+
+
+def test_t02_grouped_errors():
+    """T02 - Vérifie que toutes les erreurs sont collectées et listées ensemble."""
+    bad_cfg = {
+        "supervisor": {"check_interval": -5},  # Erreur 1 : check_interval <= 0
+        "processes": [
+            {
+                "id": "app1",
+                "name": "App 1",
+                "executable": sys.executable,
+                "args": "bad_args_string",      # Erreur 2 : args non-liste
+                "timeout": -10                  # Erreur 3 : timeout négatif
+            }
+        ]
+    }
+    try:
+        validate_config(bad_cfg)
+        assert False, "Devrait lever ConfigValidationError avec plusieurs erreurs"
+    except ConfigValidationError as e:
+        msg = str(e)
+        assert "erreur(s) de validation" in msg
+        assert "check_interval" in msg
+        assert "shell=True interdit" in msg
+        assert "timeout" in msg
+
+
+def test_t02_executable_existence_and_permissions(tmp_path):
+    """T02 - Contrôle d'existence et de droits d'exécution sur les binaires avec check_paths=True."""
+    # 1. Test exécutable inexistant
+    bad_cfg_missing = {
+        "supervisor": {"check_interval": 2},
+        "processes": [
+            {
+                "id": "app-missing",
+                "name": "App Missing",
+                "executable": str(tmp_path / "non_existent_binary_xyz"),
+                "args": []
+            }
+        ]
+    }
+    try:
+        validate_config(bad_cfg_missing, check_paths=True)
+        assert False, "Devrait refuser un exécutable inexistant"
+    except ConfigValidationError as e:
+        assert "n'existe pas" in str(e)
+
+    # 2. Test exécutable existant valide (Python courant)
+    valid_cfg = {
+        "supervisor": {"check_interval": 2},
+        "processes": [
+            {
+                "id": "app-valid",
+                "name": "App Valid",
+                "executable": sys.executable,
+                "args": ["-c", "print('hello')"]
+            }
+        ]
+    }
+    validated = validate_config(valid_cfg, check_paths=True)
+    assert validated["processes"][0]["id"] == "app-valid"
