@@ -3,173 +3,825 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ProcessGuard - Dashboard</title>
+  <title>Dashboard — ProcessGuard</title>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/components.css">
-  <style>
-    .overview-table {
-      width: 100%;
-      background: white;
-      border-radius: 16px;
-      border-collapse: separate;
-      border-spacing: 0;
-      overflow: hidden;
-      box-shadow: 0 4px 20px rgba(7, 45, 105, 0.05);
-    }
-    .overview-table th {
-      background: #f0f7fc;
-      color: var(--color-navy-blue);
-      padding: 16px 20px;
-      font-size: 0.85rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      text-align: left;
-      border-bottom: 1px solid #ddecfa;
-    }
-    .overview-table td {
-      padding: 16px 20px;
-      font-size: 0.92rem;
-      border-bottom: 1px solid #edf4fa;
-      color: #2c4468;
-    }
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 20px;
-      font-size: 0.78rem;
-      font-weight: 600;
-    }
-    .status-running {
-      background: rgba(0, 229, 255, 0.15);
-      color: #008899;
-    }
-    .status-stopped {
-      background: #f0f3f8;
-      color: #7489a7;
-    }
-  </style>
 </head>
 <body>
-  <div class="app-layout">
-    <!-- Barre de navigation latérale : Navy Blue (#072D69) -->
-    <aside class="sidebar">
-      <div>
-        <div class="sidebar-brand">
-          <svg class="shield-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            <path d="m9 12 2 2 4-4"/>
-          </svg>
-          <h1>ProcessGuard</h1>
-        </div>
 
-        <ul class="nav-list">
-          <li class="nav-item active">
-            <a href="dashboard.html">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-              Tableau de bord
-            </a>
-          </li>
-          <li class="nav-item">
-            <a href="processes.html">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
-              Processus
-            </a>
-          </li>
-          <li class="nav-item">
-            <a href="security.html">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-              Sécurité & Alertes
-            </a>
-          </li>
-          <li class="nav-item">
-            <a href="logs.html">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-              Journaux (Logs)
-            </a>
-          </li>
-          <li class="nav-item">
-            <a href="configuration.html">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-              Configuration
-            </a>
-          </li>
-        </ul>
+  <div class="pg-page">
+    <div class="pg-shell">
+
+      <!-- ================================================================
+           SIDEBAR : Pill-shaped white column inside the navy shell
+           ================================================================ -->
+      <div class="sidebar-sizer" id="sidebarSizer">
+        <aside class="pg-sidebar" aria-label="Menu latéral">
+          <!-- Logo Shield -->
+          <div class="sidebar-logo">
+            <svg viewBox="0 0 40 40" fill="none">
+              <path d="M20 3 6 8v11c0 9 6 15 14 18 8-3 14-9 14-18V8L20 3Z" fill="rgba(77,217,232,.2)" stroke="#4DD9E8" stroke-width="2"/>
+              <g stroke="#4DD9E8" stroke-width="1.6">
+                <path d="M20 17 13 13M20 17l7-4M20 17l-5 8M20 17l5 8"/>
+              </g>
+              <g fill="#4DD9E8">
+                <circle cx="20" cy="17" r="2.6"/>
+                <circle cx="13" cy="13" r="2"/>
+                <circle cx="27" cy="13" r="2"/>
+                <circle cx="15" cy="25" r="2"/>
+                <circle cx="25" cy="25" r="2"/>
+              </g>
+            </svg>
+            <span class="sidebar-brand-text">ProcessGuard</span>
+          </div>
+
+          <!-- Nav Items -->
+          <nav class="sidebar-nav" aria-label="Navigation principale">
+            <!-- 1: Dashboard (active) -->
+            <div class="nav-item">
+              <button class="nav-btn active" data-view="dashboard" title="Dashboard" aria-label="Dashboard">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="7" height="7" x="3" y="3" rx="1"/>
+                  <rect width="7" height="7" x="14" y="3" rx="1"/>
+                  <rect width="7" height="7" x="14" y="14" rx="1"/>
+                  <rect width="7" height="7" x="3" y="14" rx="1"/>
+                </svg>
+                <span class="nav-btn-label">Dashboard</span>
+              </button>
+              <div class="nav-tooltip">Dashboard</div>
+            </div>
+
+            <!-- 2: Processes -->
+            <div class="nav-item">
+              <button class="nav-btn" data-view="processes" title="Processes" aria-label="Processes">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12h-8"/>
+                  <path d="M21 6H8"/>
+                  <path d="M21 18h-8"/>
+                  <path d="M3 6v4c0 1.1.9 2 2 2h3"/>
+                  <path d="M3 10v6c0 1.1.9 2 2 2h3"/>
+                </svg>
+                <span class="nav-btn-label">Processes</span>
+              </button>
+              <div class="nav-tooltip">Processes</div>
+            </div>
+
+            <!-- 3: Configuration -->
+            <div class="nav-item">
+              <button class="nav-btn" data-view="configuration" title="Configuration" aria-label="Configuration">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 22h14a2 2 0 0 0 2-2V7.5L14.5 2H6a2 2 0 0 0-2 2v4"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                  <path d="M4 12a1 1 0 0 0-1 1v1a1 1 0 0 1-1 1 1 1 0 0 1 1 1v1a1 1 0 0 0 1 1"/>
+                  <path d="M8 18a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1 1 1 0 0 1-1-1v-1a1 1 0 0 0-1-1"/>
+                </svg>
+                <span class="nav-btn-label">Configuration</span>
+              </button>
+              <div class="nav-tooltip">Configuration</div>
+            </div>
+
+            <!-- 4: Logs -->
+            <div class="nav-item">
+              <button class="nav-btn" data-view="logs" title="Logs" aria-label="Logs">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4"/>
+                  <path d="M19 17V5a2 2 0 0 0-2-2H4"/>
+                  <path d="M15 8h-5"/>
+                  <path d="M15 12h-5"/>
+                </svg>
+                <span class="nav-btn-label">Logs</span>
+              </button>
+              <div class="nav-tooltip">Logs</div>
+            </div>
+
+            <!-- 5: Security (with pink dot badge) -->
+            <div class="nav-item">
+              <button class="nav-btn" data-view="security" title="Security · 3 alertes" aria-label="Security">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+                  <path d="M12 8v4"/>
+                  <path d="M12 16h.01"/>
+                </svg>
+                <span class="badge-dot"></span>
+                <span class="nav-btn-label">Security</span>
+                <span class="nav-badge-expanded">3</span>
+              </button>
+              <div class="nav-tooltip">Security · 3 alertes</div>
+            </div>
+          </nav>
+
+          <!-- Footer Actions -->
+          <div class="sidebar-footer">
+            <div class="nav-item">
+              <button class="nav-btn" id="btnToggleSidebar" title="Agrandir le menu" aria-label="Agrandir le menu">
+                <svg id="iconPanelOpen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="18" height="18" x="3" y="3" rx="2"/>
+                  <path d="M9 3v18"/>
+                  <path d="m14 9 3 3-3 3"/>
+                </svg>
+                <svg id="iconPanelClose" style="display:none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="18" height="18" x="3" y="3" rx="2"/>
+                  <path d="M9 3v18"/>
+                  <path d="m16 15-3-3 3-3"/>
+                </svg>
+                <span class="nav-btn-label" id="lblToggleSidebar">Agrandir le menu</span>
+              </button>
+              <div class="nav-tooltip" id="tooltipToggleSidebar">Agrandir le menu</div>
+            </div>
+            <div class="nav-item">
+              <a href="index.html" class="nav-btn" title="Quitter" aria-label="Quitter">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                  <polyline points="16 17 21 12 16 7"/>
+                  <line x1="21" x2="9" y1="12" y2="12"/>
+                </svg>
+                <span class="nav-btn-label">Quitter</span>
+              </a>
+              <div class="nav-tooltip">Quitter</div>
+            </div>
+          </div>
+        </aside>
       </div>
 
-      <div class="sidebar-footer">
-        <a href="index.html" style="color: var(--color-text-muted); text-decoration: none; display: flex; align-items: center; gap: 8px;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-          Accueil
-        </a>
-        <span>v0.1.0</span>
-      </div>
-    </aside>
+      <!-- ================================================================
+           MAIN CONTENT AREA : Light seal blue rounded container
+           ================================================================ -->
+      <main class="pg-main">
 
-    <!-- Zone principale : Fond Seal Blue (#DBF2FC) -->
-    <main class="main-wrapper">
-      <div class="page-header">
-        <div>
-          <h2 class="page-title">Tableau de bord</h2>
-          <p style="color: #60799f; font-size: 0.95rem;">Vue d'ensemble et état de santé du superviseur</p>
-        </div>
-        <button class="btn-primary" onclick="alert('Arrêt d\'urgence déclenché')">Arrêt Global</button>
-      </div>
+        <!-- HEADER (Single dynamic header) -->
+        <header class="dash-header">
+          <div>
+            <h1 class="dash-title" id="pageTitle">ProcessGuard Dashboard</h1>
+            <p class="dash-subtitle" id="pageSubtitle">Supervision sécurisée de vos processus en temps réel</p>
+          </div>
+          <div class="header-actions">
+            <div id="backendStatusPill" class="backend-pill offline" title="Statut de l'API Flask (127.0.0.1:5000)">
+              <span class="pill-dot">●</span> <span id="backendStatusText">Mode Local</span>
+            </div>
+            <div class="search-pill">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"/>
+                <path d="m21 21-4.3-4.3"/>
+              </svg>
+              <input id="searchInput" type="text" placeholder="Rechercher un processus…">
+            </div>
+            <button class="bell-btn" id="btnNotification" title="Notifications" aria-label="Notifications">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+              </svg>
+              <span class="dot"></span>
+            </button>
+          </div>
+        </header>
 
-      <!-- Métriques synthétiques -->
-      <div class="metrics-grid">
-        <div class="metric-card">
-          <span class="card-label">Processus Actifs</span>
-          <span class="card-value" style="color: #008899;">1</span>
-        </div>
-        <div class="metric-card">
-          <span class="card-label">Total Supervisés</span>
-          <span class="card-value">2</span>
-        </div>
-        <div class="metric-card">
-          <span class="card-label">CPU Global</span>
-          <span class="card-value">1.4%</span>
-        </div>
-        <div class="metric-card alert-card">
-          <span class="card-label">Alertes Sécurité</span>
-          <span class="card-value">0</span>
-        </div>
-      </div>
+        <!-- ==============================================================
+             PANEL 1 : DASHBOARD (Default)
+             ============================================================== -->
+        <div id="view-dashboard" class="view-panel active-view">
+          <!-- KPI CARDS (4 cards) -->
+          <section class="kpi-row">
+            <!-- Card 1: Processus en cours -->
+            <div class="kpi-card">
+              <div class="kpi-head">
+                <div class="kpi-head-left">
+                  <span class="kpi-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>
+                    </svg>
+                  </span>
+                  <span class="kpi-label">Processus en cours</span>
+                </div>
+                <button class="kpi-dots" aria-label="Options">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                </button>
+              </div>
+              <div class="kpi-body">
+                <span class="kpi-big" id="kpiActiveProc">248</span>
+                <span class="badge-safe">● Sécurisé</span>
+              </div>
+            </div>
 
-      <!-- Liste sommaire -->
-      <div style="margin-top: 10px;">
-        <h3 style="color: var(--color-navy-blue); margin-bottom: 16px; font-size: 1.15rem;">État des services</h3>
-        <table class="overview-table">
-          <thead>
-            <tr>
-              <th>Identifiant</th>
-              <th>Nom</th>
-              <th>Exécutable</th>
-              <th>État</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>app1</strong></td>
-              <td>Application 1</td>
-              <td><code>/usr/bin/python3</code></td>
-              <td><span class="status-pill status-running">● RUNNING</span></td>
-              <td><button class="btn-primary" style="padding: 6px 14px; font-size: 0.8rem;">Arrêter</button></td>
-            </tr>
-            <tr>
-              <td><strong>app2</strong></td>
-              <td>Application 2</td>
-              <td><code>/usr/bin/sleep</code></td>
-              <td><span class="status-pill status-stopped">○ STOPPED</span></td>
-              <td><button class="btn-primary" style="padding: 6px 14px; font-size: 0.8rem; background: #60799f;">Démarrer</button></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </main>
+            <!-- Card 2: Utilisation du CPU -->
+            <div class="kpi-card">
+              <div class="kpi-head">
+                <div class="kpi-head-left">
+                  <span class="kpi-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect width="16" height="16" x="4" y="4" rx="2"/>
+                      <rect width="6" height="6" x="9" y="9" rx="1"/>
+                      <path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/>
+                      <path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>
+                    </svg>
+                  </span>
+                  <span class="kpi-label">Utilisation du CPU</span>
+                </div>
+                <button class="kpi-dots" aria-label="Options">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                </button>
+              </div>
+              <div class="kpi-body between">
+                <span class="kpi-big" id="kpiCpu">58<span class="kpi-unit">%</span></span>
+                <!-- Sparkline CPU -->
+                <svg viewBox="0 0 100 40" class="spark" preserveAspectRatio="none">
+                  <polyline points="0,29.2 11.11,23.8 22.22,26.32 33.33,17.68 44.44,22.72 55.55,14.8 66.66,20.2 77.77,16.24 88.88,24.88 100,19.12" fill="none" stroke="#4DD9E8" stroke-width="2.5" stroke-linecap="round"/>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Card 3: Utilisation de la RAM -->
+            <div class="kpi-card">
+              <div class="kpi-head">
+                <div class="kpi-head-left">
+                  <span class="kpi-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M6 19v-3"/><path d="M10 19v-3"/><path d="M14 19v-3"/><path d="M18 19v-3"/>
+                      <rect width="20" height="12" x="2" y="4" rx="2"/>
+                    </svg>
+                  </span>
+                  <span class="kpi-label">Utilisation de la RAM</span>
+                </div>
+                <button class="kpi-dots" aria-label="Options">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                </button>
+              </div>
+              <div class="kpi-body between">
+                <span class="kpi-big">6,4<span class="kpi-unit"> GB</span></span>
+                <!-- Sparkline RAM -->
+                <svg viewBox="0 0 100 40" class="spark" preserveAspectRatio="none">
+                  <polyline points="0,29.44 11.11,26.24 22.22,23.68 33.33,26.88 44.44,24.32 55.55,21.12 66.66,23.04 77.77,20.48 88.88,21.76 100,19.2" fill="none" stroke="#072D69" stroke-width="2.5" stroke-linecap="round"/>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Card 4: Alertes de sécurité (Pink card) -->
+            <div class="kpi-card alert-card" id="kpiCardSecurity" style="cursor: pointer;">
+              <div class="kpi-head">
+                <div class="kpi-head-left">
+                  <span class="kpi-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+                      <path d="M12 8v4"/>
+                      <path d="M12 16h.01"/>
+                    </svg>
+                  </span>
+                  <span class="kpi-label">Alertes de sécurité</span>
+                </div>
+              </div>
+              <div class="kpi-body">
+                <span class="kpi-big">3</span>
+                <span class="kpi-sub">dont 1 critique</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- MIDDLE SECTION : Tree (1.6fr) + Weekly Chart (1fr) -->
+          <section class="mid-row">
+            <!-- Tree Card -->
+            <div class="navy-panel">
+              <div class="panel-top">
+                <div class="panel-top-left">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12h-8"/>
+                    <path d="M21 6H8"/>
+                    <path d="M21 18h-8"/>
+                    <path d="M3 6v4c0 1.1.9 2 2 2h3"/>
+                    <path d="M3 10v6c0 1.1.9 2 2 2h3"/>
+                  </svg>
+                  <span>Visualisation de l'arbre des processus</span>
+                </div>
+                <span class="pill-ghost">Temps réel</span>
+              </div>
+
+              <!-- SVG Process Tree Diagram -->
+              <div class="tree-box">
+                <svg viewBox="0 0 600 280">
+                  <!-- Edges -->
+                  <path d="M300,50 C300,95 140,95 140,140" class="tree-edge safe"/>
+                  <path d="M300,50 C300,95 300,95 300,140" class="tree-edge safe"/>
+                  <path d="M300,50 C300,95 460,95 460,140" class="tree-edge safe"/>
+                  <path d="M140,140 C140,185 80,185 80,230" class="tree-edge safe"/>
+                  <path d="M140,140 C140,185 200,185 200,230" class="tree-edge safe"/>
+                  <path d="M460,140 C460,185 400,185 400,230" class="tree-edge safe"/>
+                  <path d="M460,140 C460,185 520,185 520,230" class="tree-edge alert"/>
+
+                  <!-- Nodes -->
+                  <g class="tree-node">
+                    <circle cx="300" cy="50" r="22" class="tree-node-root"/>
+                    <text x="300" y="88" text-anchor="middle" class="tree-label">systemd</text>
+                  </g>
+                  <g class="tree-node">
+                    <circle cx="140" cy="140" r="16" class="tree-node-safe"/>
+                    <text x="140" y="178" text-anchor="middle" class="tree-label">nginx</text>
+                  </g>
+                  <g class="tree-node">
+                    <circle cx="300" cy="140" r="16" class="tree-node-safe"/>
+                    <text x="300" y="178" text-anchor="middle" class="tree-label">postgres</text>
+                  </g>
+                  <g class="tree-node">
+                    <circle cx="460" cy="140" r="16" class="tree-node-safe"/>
+                    <text x="460" y="178" text-anchor="middle" class="tree-label">node</text>
+                  </g>
+                  <g class="tree-node">
+                    <circle cx="80" cy="230" r="16" class="tree-node-safe"/>
+                    <text x="80" y="268" text-anchor="middle" class="tree-label">worker</text>
+                  </g>
+                  <g class="tree-node">
+                    <circle cx="200" cy="230" r="16" class="tree-node-safe"/>
+                    <text x="200" y="268" text-anchor="middle" class="tree-label">worker</text>
+                  </g>
+                  <g class="tree-node">
+                    <circle cx="400" cy="230" r="16" class="tree-node-safe"/>
+                    <text x="400" y="268" text-anchor="middle" class="tree-label">api</text>
+                  </g>
+                  <!-- Alert Node : unknown.sh -->
+                  <g class="tree-node">
+                    <circle cx="520" cy="230" r="24" class="ping-circle" style="transform-origin: 520px 230px;"/>
+                    <circle cx="520" cy="230" r="16" class="tree-node-alert"/>
+                    <text x="520" y="268" text-anchor="middle" class="tree-label">unknown.sh</text>
+                  </g>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Weekly Chart Card -->
+            <div class="navy-panel">
+              <div class="panel-top">
+                <span class="font-medium">Charge hebdomadaire</span>
+                <span class="pill-ghost">7 jours</span>
+              </div>
+              <div class="weekly-stats">
+                <div>
+                  <p class="big">99,8<span class="pct">%</span></p>
+                  <p class="sub">Disponibilité</p>
+                </div>
+                <div>
+                  <p class="big">12</p>
+                  <p class="sub">Redémarrages</p>
+                </div>
+              </div>
+
+              <!-- 7 Bars (Thursday is pink 90%) -->
+              <div class="bar-chart">
+                <div class="bar-col">
+                  <div class="bar-fill" style="height: 65%;"></div>
+                  <span class="bar-day">Lun</span>
+                </div>
+                <div class="bar-col">
+                  <div class="bar-fill" style="height: 58%;"></div>
+                  <span class="bar-day">Mar</span>
+                </div>
+                <div class="bar-col">
+                  <div class="bar-fill" style="height: 72%;"></div>
+                  <span class="bar-day">Mer</span>
+                </div>
+                <div class="bar-col">
+                  <div class="bar-fill active" style="height: 90%;"></div>
+                  <span class="bar-day active">Jeu</span>
+                </div>
+                <div class="bar-col">
+                  <div class="bar-fill" style="height: 80%;"></div>
+                  <span class="bar-day">Ven</span>
+                </div>
+                <div class="bar-col">
+                  <div class="bar-fill" style="height: 45%;"></div>
+                  <span class="bar-day">Sam</span>
+                </div>
+                <div class="bar-col">
+                  <div class="bar-fill" style="height: 38%;"></div>
+                  <span class="bar-day">Dim</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- BOTTOM TABLE : Processus les plus actifs -->
+          <div class="proc-card">
+            <div class="proc-card-top">
+              <span class="title">Processus les plus actifs</span>
+              <span class="ts">Mis à jour il y a 2 s</span>
+            </div>
+
+            <table class="proc-table">
+              <thead>
+                <tr>
+                  <th>Nom</th>
+                  <th>PID</th>
+                  <th>CPU</th>
+                  <th>RAM</th>
+                  <th>État</th>
+                </tr>
+              </thead>
+              <tbody id="procTableBody">
+                <tr>
+                  <td class="name">nginx</td>
+                  <td class="pid">1204</td>
+                  <td>
+                    <div class="cpu-cell">
+                      <div class="cpu-track"><div class="cpu-fill" style="width: 73.6%;"></div></div>
+                      <span>18.4%</span>
+                    </div>
+                  </td>
+                  <td>212 MB</td>
+                  <td><span class="status-safe">Sécurisé</span></td>
+                </tr>
+                <tr>
+                  <td class="name">postgres</td>
+                  <td class="pid">988</td>
+                  <td>
+                    <div class="cpu-cell">
+                      <div class="cpu-track"><div class="cpu-fill" style="width: 48.4%;"></div></div>
+                      <span>12.1%</span>
+                    </div>
+                  </td>
+                  <td>1.2 GB</td>
+                  <td><span class="status-safe">Sécurisé</span></td>
+                </tr>
+                <tr>
+                  <td class="name">node-worker</td>
+                  <td class="pid">3021</td>
+                  <td>
+                    <div class="cpu-cell">
+                      <div class="cpu-track"><div class="cpu-fill" style="width: 38.8%;"></div></div>
+                      <span>9.7%</span>
+                    </div>
+                  </td>
+                  <td>480 MB</td>
+                  <td><span class="status-safe">Sécurisé</span></td>
+                </tr>
+                <tr>
+                  <td class="name">unknown.sh</td>
+                  <td class="pid">6612</td>
+                  <td>
+                    <div class="cpu-cell">
+                      <div class="cpu-track"><div class="cpu-fill" style="width: 29.2%;"></div></div>
+                      <span>7.3%</span>
+                    </div>
+                  </td>
+                  <td>64 MB</td>
+                  <td><span class="status-alert">Suspect</span></td>
+                </tr>
+                <tr>
+                  <td class="name">redis-server</td>
+                  <td class="pid">742</td>
+                  <td>
+                    <div class="cpu-cell">
+                      <div class="cpu-track"><div class="cpu-fill" style="width: 12.8%;"></div></div>
+                      <span>3.2%</span>
+                    </div>
+                  </td>
+                  <td>96 MB</td>
+                  <td><span class="status-safe">Sécurisé</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ==============================================================
+             PANEL 2 : PROCESSES VIEW
+             ============================================================== -->
+        <div id="view-processes" class="view-panel">
+          <div class="filter-bar">
+            <button class="filter-btn active" data-filter="all">Tous (8)</button>
+            <button class="filter-btn" data-filter="safe">Sécurisés (7)</button>
+            <button class="filter-btn" data-filter="alert">Suspects (1)</button>
+            <div style="margin-left: auto; display: flex; gap: 0.5rem;">
+              <button class="btn-pill secondary" id="btnRefreshProcesses">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>
+                Actualiser
+              </button>
+            </div>
+          </div>
+
+          <div class="proc-card">
+            <div class="proc-card-top">
+              <span class="title">Gestion et supervision intégrale des processus</span>
+              <span class="ts">Superviseur actif · Polling 2s</span>
+            </div>
+
+            <table class="proc-table">
+              <thead>
+                <tr>
+                  <th>Nom du binaire</th>
+                  <th>PID</th>
+                  <th>PPID</th>
+                  <th>CPU</th>
+                  <th>Mémoire</th>
+                  <th>État de conformité</th>
+                  <th style="text-align: right;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="fullProcTableBody">
+                <tr data-status="safe">
+                  <td class="name"><b>systemd</b></td>
+                  <td class="pid">1</td>
+                  <td class="pid">0</td>
+                  <td>0.8%</td>
+                  <td>42 MB</td>
+                  <td><span class="status-safe">Autorisé</span></td>
+                  <td style="text-align: right;"><button class="btn-action-sm btn-action-restart" onclick="alert('Action réservée au root')">Infos</button></td>
+                </tr>
+                <tr data-status="safe">
+                  <td class="name"><b>nginx</b></td>
+                  <td class="pid">1204</td>
+                  <td class="pid">1</td>
+                  <td>18.4%</td>
+                  <td>212 MB</td>
+                  <td><span class="status-safe">Sécurisé (Whitelist)</span></td>
+                  <td style="text-align: right;">
+                    <button class="btn-action-sm btn-action-restart" onclick="alert('Redémarrage envoyé pour nginx (PID 1204)')">Redémarrer</button>
+                    <button class="btn-action-sm btn-action-stop" onclick="alert('Signal SIGTERM envoyé à nginx')">Arrêter</button>
+                  </td>
+                </tr>
+                <tr data-status="safe">
+                  <td class="name"><b>postgres</b></td>
+                  <td class="pid">988</td>
+                  <td class="pid">1</td>
+                  <td>12.1%</td>
+                  <td>1.2 GB</td>
+                  <td><span class="status-safe">Sécurisé (Whitelist)</span></td>
+                  <td style="text-align: right;">
+                    <button class="btn-action-sm btn-action-restart" onclick="alert('Redémarrage envoyé pour postgres')">Redémarrer</button>
+                    <button class="btn-action-sm btn-action-stop" onclick="alert('Signal SIGTERM envoyé à postgres')">Arrêter</button>
+                  </td>
+                </tr>
+                <tr data-status="safe">
+                  <td class="name"><b>node</b></td>
+                  <td class="pid">2100</td>
+                  <td class="pid">1</td>
+                  <td>14.2%</td>
+                  <td>320 MB</td>
+                  <td><span class="status-safe">Sécurisé</span></td>
+                  <td style="text-align: right;">
+                    <button class="btn-action-sm btn-action-restart" onclick="alert('Redémarrage node')">Redémarrer</button>
+                  </td>
+                </tr>
+                <tr data-status="safe">
+                  <td class="name"><b>node-worker (1)</b></td>
+                  <td class="pid">3021</td>
+                  <td class="pid">2100</td>
+                  <td>9.7%</td>
+                  <td>480 MB</td>
+                  <td><span class="status-safe">Sécurisé</span></td>
+                  <td style="text-align: right;">
+                    <button class="btn-action-sm btn-action-stop" onclick="alert('Arrêt node-worker 1')">Arrêter</button>
+                  </td>
+                </tr>
+                <tr data-status="safe">
+                  <td class="name"><b>node-worker (2)</b></td>
+                  <td class="pid">3022</td>
+                  <td class="pid">2100</td>
+                  <td>8.5%</td>
+                  <td>410 MB</td>
+                  <td><span class="status-safe">Sécurisé</span></td>
+                  <td style="text-align: right;">
+                    <button class="btn-action-sm btn-action-stop" onclick="alert('Arrêt node-worker 2')">Arrêter</button>
+                  </td>
+                </tr>
+                <tr data-status="alert">
+                  <td class="name"><b>unknown.sh</b></td>
+                  <td class="pid">6612</td>
+                  <td class="pid">2100</td>
+                  <td>7.3%</td>
+                  <td>64 MB</td>
+                  <td><span class="status-alert">Non autorisé (D01)</span></td>
+                  <td style="text-align: right;">
+                    <button class="btn-action-sm btn-action-stop" style="background:#FD6E88; color:#fff;" onclick="alert('Action de confinement: PID 6612 isolé avec succès !')">Isoler</button>
+                    <button class="btn-action-sm btn-action-stop" onclick="alert('Signal SIGKILL (9) envoyé à PID 6612')">Kill -9</button>
+                  </td>
+                </tr>
+                <tr data-status="safe">
+                  <td class="name"><b>redis-server</b></td>
+                  <td class="pid">742</td>
+                  <td class="pid">1</td>
+                  <td>3.2%</td>
+                  <td>96 MB</td>
+                  <td><span class="status-safe">Sécurisé</span></td>
+                  <td style="text-align: right;">
+                    <button class="btn-action-sm btn-action-restart" onclick="alert('Redémarrage redis')">Redémarrer</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ==============================================================
+             PANEL 3 : CONFIGURATION VIEW
+             ============================================================== -->
+        <div id="view-configuration" class="view-panel">
+          <div style="display: flex; justify-content: flex-end; margin-bottom: 1.25rem;">
+            <button class="btn-pill pink" onclick="alert('Configuration enregistrée avec succès !')">Enregistrer la configuration</button>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;">
+            <!-- Policies Card -->
+            <div class="config-editor-card">
+              <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 1rem; color: var(--navy);">Politiques de redémarrage & Ressources</h3>
+              
+              <div style="display:flex; flex-direction:column; gap: 1rem; font-size: 0.875rem;">
+                <div>
+                  <label style="font-weight: 600; display: block; margin-bottom: 0.35rem;">Nombre maximum de tentatives (Max Retries)</label>
+                  <input type="number" value="5" style="width: 100%; padding: 0.6rem 0.85rem; border-radius: 0.75rem; border: 1px solid var(--border); background: var(--muted); outline: none;">
+                </div>
+                <div>
+                  <label style="font-weight: 600; display: block; margin-bottom: 0.35rem;">Délai de relance initial (secondes)</label>
+                  <input type="number" value="2" style="width: 100%; padding: 0.6rem 0.85rem; border-radius: 0.75rem; border: 1px solid var(--border); background: var(--muted); outline: none;">
+                </div>
+                <div>
+                  <label style="font-weight: 600; display: block; margin-bottom: 0.35rem;">Seuil d'alerte CPU (%)</label>
+                  <input type="number" value="80" style="width: 100%; padding: 0.6rem 0.85rem; border-radius: 0.75rem; border: 1px solid var(--border); background: var(--muted); outline: none;">
+                </div>
+                <div>
+                  <label style="font-weight: 600; display: block; margin-bottom: 0.35rem;">Seuil d'alerte RAM (%)</label>
+                  <input type="number" value="85" style="width: 100%; padding: 0.6rem 0.85rem; border-radius: 0.75rem; border: 1px solid var(--border); background: var(--muted); outline: none;">
+                </div>
+              </div>
+            </div>
+
+            <!-- YAML Config / Whitelist Card -->
+            <div class="config-editor-card">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                <h3 style="font-size: 1.1rem; font-weight: 700; color: var(--navy);">Fichier de règles (config.yaml)</h3>
+                <span style="font-size: 0.75rem; background: rgba(77,217,232,0.25); color:#008899; padding: 0.2rem 0.6rem; border-radius:9999px; font-weight: 600;">Valide</span>
+              </div>
+              <div class="config-code-block"># ProcessGuard Configuration File
+version: 1.0
+supervisor:
+  check_interval_seconds: 2
+  log_level: "INFO"
+  auto_restart: true
+
+whitelist:
+  binaries:
+    - path: "/usr/sbin/nginx"
+      sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      max_instances: 4
+    - path: "/usr/bin/postgres"
+      sha256: "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4"
+      max_instances: 10
+    - path: "/usr/bin/node"
+      sha256: "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+      max_instances: 8
+
+security:
+  detect_hidden_processes: true
+  detect_orphan_processes: true
+  detect_fork_bomb: true
+  block_unknown_binaries: true</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==============================================================
+             PANEL 4 : LOGS VIEW
+             ============================================================== -->
+        <div id="view-logs" class="view-panel">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
+            <div class="filter-bar" style="margin-bottom: 0;">
+              <button class="filter-btn active" data-logfilter="all">Tous</button>
+              <button class="filter-btn" data-logfilter="info">INFO</button>
+              <button class="filter-btn" data-logfilter="warn">WARNING</button>
+              <button class="filter-btn" data-logfilter="crit">CRITICAL</button>
+            </div>
+            <div style="display: flex; gap: 0.5rem;">
+              <button class="btn-pill secondary" id="btnClearLogs">Effacer</button>
+              <button class="btn-pill primary" id="btnToggleLogStream">Pause</button>
+            </div>
+          </div>
+
+          <div class="logs-terminal" id="logsTerminal">
+            <div class="log-line" data-level="info"><span class="log-time">[14:55:02]</span> <span class="log-tag info">INFO</span> <span class="log-msg">Initialisation du superviseur ProcessGuard... Succès (mode IPC actif).</span></div>
+            <div class="log-line" data-level="info"><span class="log-time">[14:55:03]</span> <span class="log-tag info">INFO</span> <span class="log-msg">Chargement des 7 règles de sécurité (D01 à D07).</span></div>
+            <div class="log-line" data-level="info"><span class="log-time">[14:55:04]</span> <span class="log-tag info">INFO</span> <span class="log-msg">Processus [systemd] (PID 1) vérifié: Intègre.</span></div>
+            <div class="log-line" data-level="info"><span class="log-time">[14:55:05]</span> <span class="log-tag info">INFO</span> <span class="log-msg">Processus [nginx] (PID 1204) validé par empreinte SHA-256 dans la whitelist.</span></div>
+            <div class="log-line" data-level="warn"><span class="log-time">[14:55:12]</span> <span class="log-tag warn">WARN</span> <span class="log-msg">Processus [postgres] (PID 988): Charge mémoire à 1.2 GB (dépassement seuil d'avertissement).</span></div>
+            <div class="log-line" data-level="crit"><span class="log-time">[14:55:20]</span> <span class="log-tag crit">CRIT</span> <span class="log-msg">Alerte Sécurité D01: Processus non répertorié détecté: [unknown.sh] (PID 6612). Empreinte absente de la whitelist.</span></div>
+            <div class="log-line" data-level="info"><span class="log-time">[14:55:21]</span> <span class="log-tag info">INFO</span> <span class="log-msg">Signal de surveillance continue émis vers le nœud enfant PID 6612.</span></div>
+            <div class="log-line" data-level="info"><span class="log-time">[14:55:25]</span> <span class="log-tag info">INFO</span> <span class="log-msg">Vérification périodique des processus orphelins et zombies: 0 zombie détecté.</span></div>
+            <div class="log-line" data-level="info"><span class="log-time">[14:55:30]</span> <span class="log-tag info">INFO</span> <span class="log-msg">Statut heartbeat superviseur: 248 processus actifs sous contrôle.</span></div>
+          </div>
+        </div>
+
+        <!-- ==============================================================
+             PANEL 5 : SECURITY VIEW
+             ============================================================== -->
+        <div id="view-security" class="view-panel">
+          <div style="display: flex; justify-content: flex-end; margin-bottom: 1.25rem;">
+            <span class="btn-pill pink">3 alertes actives</span>
+          </div>
+
+          <!-- Alert Cards Grid -->
+          <div class="sec-cards-grid">
+            <!-- Alert 1 -->
+            <div class="sec-card" style="border-left: 5px solid #FD6E88;">
+              <div class="sec-card-header">
+                <div class="sec-card-title">
+                  <span style="color:#FD6E88;">●</span> Exécutable non autorisé (D01)
+                </div>
+                <span class="badge-safe" style="background: rgba(253,110,136,0.2); color:#FD6E88;">Critique</span>
+              </div>
+              <div class="sec-card-body">
+                Le processus <b>unknown.sh (PID 6612)</b> a été lancé en dehors des binaires autorisés dans la whitelist. Son exécutable ne dispose pas de signature reconnue.
+              </div>
+              <div class="sec-card-footer">
+                <span style="font-size: 0.75rem; color: var(--muted-foreground);">Détecté il y a 3 min</span>
+                <div style="display: flex; gap: 0.5rem;">
+                  <button class="btn-action-sm btn-action-stop" style="background:#FD6E88; color:#fff;" onclick="alert('Processus PID 6612 immédiatement isolé et gelé')">Isoler le processus</button>
+                  <button class="btn-action-sm btn-action-stop" onclick="alert('Processus PID 6612 terminé (SIGKILL)')">Terminer (Kill)</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Alert 2 -->
+            <div class="sec-card" style="border-left: 5px solid #ffd166;">
+              <div class="sec-card-header">
+                <div class="sec-card-title">
+                  <span style="color:#ffd166;">●</span> Consommation anormale de RAM (D05)
+                </div>
+                <span class="badge-safe" style="background: rgba(255,193,7,0.2); color:#b58105;">Avertissement</span>
+              </div>
+              <div class="sec-card-body">
+                Le processus <b>postgres (PID 988)</b> utilise actuellement 1.2 GB de mémoire vive, approchant le quota maximal défini par le superviseur.
+              </div>
+              <div class="sec-card-footer">
+                <span style="font-size: 0.75rem; color: var(--muted-foreground);">Détecté il y a 8 min</span>
+                <button class="btn-action-sm btn-action-restart" onclick="alert('Seuil temporairement augmenté')">Ajuster le quota</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Detection Capabilities Table (Syllabus reference) -->
+          <div class="proc-card" style="margin-top: 1.5rem;">
+            <div class="proc-card-top">
+              <span class="title">Matrice de conformité des modules de détection</span>
+              <span class="badge-safe">6 / 6 Modules Actifs</span>
+            </div>
+
+            <table class="detection-matrix">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Fonctionnalité</th>
+                  <th>Module(s) associé(s)</th>
+                  <th>Statut</th>
+                  <th>Niveau</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><b>D01</b></td>
+                  <td>Processus inconnus (hors liste autorisée)</td>
+                  <td><code>process_whitelist.py</code></td>
+                  <td><span class="status-safe">● Opérationnel</span></td>
+                  <td><span class="badge-level">N2</span></td>
+                </tr>
+                <tr>
+                  <td><b>D02</b></td>
+                  <td>Processus cachés (<code>/proc</code> vs outils système)</td>
+                  <td><code>linux_process.py</code>, <code>anomaly_detector.py</code></td>
+                  <td><span class="status-safe">● Opérationnel</span></td>
+                  <td><span class="badge-level n3">N3</span></td>
+                </tr>
+                <tr>
+                  <td><b>D03 / D04</b></td>
+                  <td>Zombies et orphelins</td>
+                  <td><code>process_tree.py</code></td>
+                  <td><span class="status-safe">● Opérationnel</span></td>
+                  <td><span class="badge-level">N2</span></td>
+                </tr>
+                <tr>
+                  <td><b>D05</b></td>
+                  <td>Création excessive de processus enfants</td>
+                  <td><code>resource_monitor.py</code>, <code>behavior_rules.py</code></td>
+                  <td><span class="status-safe">● Opérationnel</span></td>
+                  <td><span class="badge-level">N2</span></td>
+                </tr>
+                <tr>
+                  <td><b>D06</b></td>
+                  <td>Redémarrages anormaux</td>
+                  <td><code>restart_policy.py</code>, <code>anomaly_detector.py</code></td>
+                  <td><span class="status-safe">● Opérationnel</span></td>
+                  <td><span class="badge-level">N2</span></td>
+                </tr>
+                <tr>
+                  <td><b>D07</b></td>
+                  <td>Exécutable modifié après autorisation (SHA-256)</td>
+                  <td><code>hash_verifier.py</code></td>
+                  <td><span class="status-safe">● Opérationnel</span></td>
+                  <td><span class="badge-level">N2</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </main>
+    </div>
   </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/dashboard.js"></script>
 </body>
 </html>
-

@@ -1,280 +1,202 @@
 /* ==========================================================================
-   ProcessGuard - Global Design Tokens & Base Styles
-   Palette:
-     - Seal Blue (Background principal très clair): #DBF2FC
-     - Navy Blue (Barre latérale / cartes sombres): #072D69
-     - Crimson Pink (Accent / Alertes / Slider):   #FD6E88
-     - Vibrant Cyan (Sécurité & Bouclier):         #00E5FF
+   ProcessGuard – Design Tokens & Landing Page
+   Exact replica of the React / Tailwind sliding-dashboard
    ========================================================================== */
 
+/* ---- Google Font (Inter) loaded from local fallback chain ---- */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
 :root {
-  --color-seal-blue: #DBF2FC;
-  --color-seal-blue-light: #edf9fe;
-  --color-seal-blue-dark: #c2e8f8;
-  --color-navy-blue: #072D69;
-  --color-navy-blue-dark: #051F49;
-  --color-navy-blue-card: #0A3272;
-  --color-navy-blue-light: #0d3d8a;
-  --color-crimson-pink: #FD6E88;
-  --color-crimson-pink-hover: #ff5271;
-  --color-crimson-pink-glow: rgba(253, 110, 136, 0.45);
-  --color-cyan: #00E5FF;
-  --color-cyan-glow: rgba(0, 229, 255, 0.4);
-  --color-cyan-badge-bg: rgba(0, 229, 255, 0.14);
+  /* Semantic palette – mapped from Tailwind / oklch originals */
+  --background:           #DBF2FC;   /* oklch(0.95 0.03 225) ≈ Seal Blue   */
+  --foreground:           #072D69;   /* oklch(0.3 0.12 262) ≈ Navy         */
+  --card:                 #FFFFFF;
+  --card-foreground:      #072D69;
+  --navy:                 #072D69;
+  --navy-foreground:      #E9F5FD;   /* oklch(0.97 0.02 225)               */
+  --primary:              #FD6E88;   /* oklch(0.72 0.17 9) ≈ Crimson Pink  */
+  --primary-foreground:   #FFFFFF;
+  --safe:                 #4DD9E8;   /* oklch(0.82 0.14 205) ≈ Cyan        */
+  --safe-foreground:      #072D69;
+  --muted:                #E2F0F9;   /* oklch(0.93 0.025 225)              */
+  --muted-foreground:     #6B87A8;   /* oklch(0.55 0.05 255)               */
+  --accent:               #CEEBF6;   /* oklch(0.9 0.05 215)                */
+  --border:               #D2E6F2;   /* oklch(0.9 0.03 230)                */
+  --shadow-soft:          0 12px 40px -16px rgba(7, 45, 105, 0.25);
 
-  --color-text-white: #ffffff;
-  --color-text-muted: #b0c9ec;
-  --color-text-dark: #072D69;
-
-  --font-main: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --transition-smooth: all 0.28s cubic-bezier(0.4, 0, 0.2, 1);
-  --radius-card: 28px;
-  --radius-button: 9999px;
-  --radius-pill: 9999px;
-  --shadow-card: 0 25px 60px -15px rgba(7, 45, 105, 0.22), 0 10px 25px -10px rgba(0, 0, 0, 0.08);
-  --shadow-pink: 0 8px 20px -3px rgba(253, 110, 136, 0.5);
-  --shadow-cyan: 0 0 20px rgba(0, 229, 255, 0.45);
+  --radius:               1rem;
+  --font-sans:            'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
+/* ---- Reset ---- */
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; }
 
-html, body {
-  width: 100%;
-  height: 100%;
-  font-family: var(--font-main);
-  background-color: var(--color-seal-blue);
-  color: var(--color-text-dark);
-  overflow: hidden;
-  user-select: none;
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* ==========================================================================
-   Welcome / Splash Screen Layout
+   LANDING PAGE  (index.html)
+   Matches  sliding-dashboard/src/routes/index.tsx
    ========================================================================== */
-.welcome-container {
+
+.landing-page {
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 100vh;
-  width: 100vw;
-  background: radial-gradient(circle at 50% 30%, #eaf7fd 0%, var(--color-seal-blue) 100%);
-  padding: 24px;
+  padding: 2rem;
 }
 
-.welcome-card {
-  display: grid;
-  grid-template-columns: 1.15fr 1fr;
-  width: 100%;
-  max-width: 1100px;
-  height: 560px;
-  background-color: var(--color-navy-blue);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-  overflow: hidden;
+.landing-card {
   position: relative;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  width: 100%;
+  max-width: 64rem;             /* max-w-5xl */
+  overflow: hidden;
+  border-radius: 1.5rem;        /* rounded-3xl */
+  background: var(--navy);
+  color: var(--navy-foreground);
+  box-shadow: var(--shadow-soft);
+  transition: all 500ms;
+}
+.landing-card.done {
+  transform: scale(.95);
+  opacity: 0;
 }
 
-/* --- Left Column: Info & Slider --- */
-.card-content {
-  padding: 50px 52px;
+.landing-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+/* ---- Left column ---- */
+.landing-left {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  background: linear-gradient(145deg, var(--color-navy-blue-dark) 0%, var(--color-navy-blue) 60%, var(--color-navy-blue-card) 100%);
-  position: relative;
-  z-index: 2;
+  gap: 2.5rem;
+  padding: 3rem;
 }
 
-/* Brand Header */
 .brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 0.75rem;
 }
+.brand-icon { width: 2.25rem; height: 2.25rem; flex-shrink: 0; }
+.brand-title { font-size: 1.125rem; font-weight: 600; }
 
-.brand-icon {
-  width: 34px;
-  height: 34px;
-  color: var(--color-cyan);
-  filter: drop-shadow(0 0 8px var(--color-cyan-glow));
-}
-
-.brand-title {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--color-text-white);
-  letter-spacing: -0.02em;
-}
-
-/* Main Titles */
-.welcome-headline {
-  margin-top: 12px;
-  margin-bottom: auto;
-}
-
-.status-badge {
+/* Badge "Système protégé" */
+.sys-badge {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 16px;
-  border-radius: var(--radius-pill);
-  background-color: var(--color-cyan-badge-bg);
-  border: 1px solid rgba(0, 229, 255, 0.28);
-  color: var(--color-cyan);
-  font-size: 0.8rem;
-  font-weight: 600;
-  margin-bottom: 28px;
-  backdrop-filter: blur(4px);
+  gap: 0.5rem;
+  border-radius: 9999px;
+  background: rgba(77, 217, 232, 0.15);
+  padding: 0.25rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--safe);
 }
-
-.status-badge .dot {
-  width: 7px;
-  height: 7px;
+.sys-badge .dot {
+  width: 0.5rem; height: 0.5rem;
   border-radius: 50%;
-  background-color: var(--color-cyan);
-  box-shadow: 0 0 10px var(--color-cyan);
-  animation: pulse-cyan 2s infinite ease-in-out;
+  background: var(--safe);
+  animation: pulse-dot 2s infinite;
+}
+@keyframes pulse-dot {
+  0%,100% { opacity:1 }
+  50% { opacity:.4 }
 }
 
-@keyframes pulse-cyan {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.85); }
-}
-
-.title-large {
+.landing-h1 {
+  margin-top: 1.25rem;
   font-size: 3rem;
-  line-height: 1.12;
-  font-weight: 800;
-  color: var(--color-text-white);
-  margin-bottom: 18px;
-  letter-spacing: -0.03em;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.landing-h1 .highlight {
+  color: var(--primary);
+  text-shadow: 0 0 24px rgba(253,110,136,.45);
 }
 
-.title-large .highlight {
-  color: var(--color-crimson-pink);
-  text-shadow: 0 0 25px var(--color-crimson-pink-glow);
+.landing-desc {
+  margin-top: 1rem;
+  max-width: 24rem;
+  color: rgba(233,245,253,.7);   /* navy-foreground/70 */
+  line-height: 1.6;
 }
 
-.subtitle-desc {
-  font-size: 0.95rem;
-  line-height: 1.55;
-  color: var(--color-text-muted);
-  max-width: 460px;
-}
-
-/* --- Slide to Enter Widget --- */
-.slider-container {
-  margin-top: 28px;
-}
-
+/* ---- Slide-to-enter ---- */
 .slider-track {
   position: relative;
+  height: 4rem;
   width: 100%;
-  max-width: 350px;
-  height: 60px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: var(--radius-button);
-  display: flex;
-  align-items: center;
-  padding: 5px;
-  backdrop-filter: blur(10px);
-  overflow: hidden;
-  cursor: grab;
-  transition: var(--transition-smooth);
+  max-width: 24rem;
+  border-radius: 9999px;
+  background: rgba(233,245,253,.1);  /* navy-foreground/10 */
+  padding: 0.25rem;
+  user-select: none;
 }
-
-.slider-track:active {
-  cursor: grabbing;
+.slider-fill {
+  position: absolute;
+  inset: 0.25rem;
+  left: 0.25rem;
+  border-radius: 9999px;
+  background: rgba(253,110,136,.3);  /* primary/30 */
+  pointer-events: none;
 }
-
-.slider-track.completed {
-  background: rgba(0, 229, 255, 0.2);
-  border-color: var(--color-cyan);
-}
-
 .slider-label {
   position: absolute;
-  width: 100%;
-  left: 0;
-  text-align: center;
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: var(--color-text-muted);
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 3rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: rgba(233,245,253,.8);
   pointer-events: none;
-  padding-left: 36px;
-  transition: opacity 0.2s ease;
 }
-
 .slider-thumb {
-  position: absolute;
-  left: 5px;
-  top: 5px;
-  width: 50px;
-  height: 50px;
-  background: linear-gradient(135deg, #ff8299 0%, var(--color-crimson-pink) 100%);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: var(--shadow-pink);
-  color: var(--color-text-white);
-  transition: transform 0.08s linear, box-shadow 0.2s ease;
-  z-index: 3;
-}
-
-.slider-thumb:hover {
-  box-shadow: 0 10px 25px -2px rgba(253, 110, 136, 0.7);
-}
-
-.slider-thumb svg {
-  width: 22px;
-  height: 22px;
-  stroke-width: 2.5;
-  transition: transform 0.2s ease;
-}
-
-.slider-progress {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 0%;
-  background: linear-gradient(90deg, rgba(253, 110, 136, 0.15) 0%, rgba(253, 110, 136, 0.3) 100%);
-  border-radius: var(--radius-button);
-  pointer-events: none;
-}
-
-/* --- Right Column: Video Mascot Loop --- */
-.card-media {
   position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: #a4d8f5; /* Ton doux accordé au fond vidéo */
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 9999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--shadow-soft);
+  cursor: grab;
+  touch-action: none;
+  z-index: 2;
 }
+.slider-thumb:active { cursor: grabbing; }
+.slider-thumb svg { width: 1.5rem; height: 1.5rem; }
 
-.mascot-video {
+/* ---- Right column (video / poster) ---- */
+.landing-media {
+  position: relative;
+  min-height: 18rem;
+  background: var(--accent);
+}
+.landing-media video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center;
-  display: block;
 }
 
-/* Smooth transition when entering */
+/* fade-out on slide complete */
 .fade-out {
   opacity: 0;
-  transform: scale(0.97);
-  transition: opacity 0.4s ease, transform 0.4s ease;
+  transform: scale(.97);
+  transition: opacity .4s ease, transform .4s ease;
 }
-

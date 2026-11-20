@@ -3,162 +3,140 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ProcessGuard - Secure Process Supervisor</title>
+  <title>ProcessGuard — Superviseur de processus sécurisé</title>
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/components.css">
 </head>
 <body>
-  <div class="welcome-container" id="welcomeContainer">
-    <div class="welcome-card" id="welcomeCard">
-      
-      <!-- Colonne de gauche : Marque, Titres & Slider d'entrée -->
-      <div class="card-content">
-        <!-- Logo & Brand -->
-        <div class="brand">
-          <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            <path d="m9 12 2 2 4-4"/>
-          </svg>
-          <span class="brand-title">ProcessGuard</span>
-        </div>
 
-        <!-- Headline & Badges -->
-        <div class="welcome-headline">
-          <div class="status-badge">
-            <span class="dot"></span>
-            <span>Système protégé</span>
+  <main class="landing-page">
+    <div class="landing-card" id="landingCard">
+      <div class="landing-grid">
+
+        <!-- LEFT COLUMN -->
+        <div class="landing-left">
+          <!-- Brand -->
+          <div class="brand">
+            <!-- ShieldLogo SVG (exact copy from ShieldLogo.tsx) -->
+            <svg class="brand-icon" viewBox="0 0 40 40" fill="none">
+              <path d="M20 3 6 8v11c0 9 6 15 14 18 8-3 14-9 14-18V8L20 3Z" fill="rgba(77,217,232,.2)" stroke="#4DD9E8" stroke-width="2"/>
+              <g stroke="#4DD9E8" stroke-width="1.6">
+                <path d="M20 17 13 13M20 17l7-4M20 17l-5 8M20 17l5 8"/>
+              </g>
+              <g fill="#4DD9E8">
+                <circle cx="20" cy="17" r="2.6"/>
+                <circle cx="13" cy="13" r="2"/>
+                <circle cx="27" cy="13" r="2"/>
+                <circle cx="15" cy="25" r="2"/>
+                <circle cx="25" cy="25" r="2"/>
+              </g>
+            </svg>
+            <span class="brand-title">ProcessGuard</span>
           </div>
 
-          <h1 class="title-large">
-            Vos processus,<br>
-            sous <span class="highlight">bonne</span><br>
-            <span class="highlight">garde.</span>
-          </h1>
+          <!-- Headline -->
+          <div>
+            <span class="sys-badge">
+              <span class="dot"></span> Système protégé
+            </span>
+            <h1 class="landing-h1">
+              Vos processus,<br>sous <span class="highlight">bonne garde.</span>
+            </h1>
+            <p class="landing-desc">
+              Supervision en temps réel, arbre des processus et alertes de sécurité — dans une seule interface.
+            </p>
+          </div>
 
-          <p class="subtitle-desc">
-            Supervision en temps réel, arbre des processus et alertes de sécurité — dans une seule interface.
-          </p>
-        </div>
-
-        <!-- Widget Slider : Glisser pour entrer -->
-        <div class="slider-container">
+          <!-- Slide to enter -->
           <div class="slider-track" id="sliderTrack">
-            <div class="slider-progress" id="sliderProgress"></div>
+            <div class="slider-fill" id="sliderFill"></div>
             <span class="slider-label" id="sliderLabel">Glisser pour entrer</span>
             <div class="slider-thumb" id="sliderThumb">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="13 17 18 12 13 7"/>
                 <polyline points="6 17 11 12 6 7"/>
               </svg>
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- Colonne de droite : Vidéo de la mascotte en boucle -->
-      <div class="card-media">
-        <video 
-          class="mascot-video" 
-          src="29b8681c-3eba-4f4c-9f15-0a81512c81ea.mp4" 
-          autoplay 
-          loop 
-          muted 
-          playsinline>
-          Votre navigateur ne prend pas en charge la balise vidéo.
-        </video>
-      </div>
+        <!-- RIGHT COLUMN – video -->
+        <div class="landing-media">
+          <video
+            src="29b8681c-3eba-4f4c-9f15-0a81512c81ea.mp4"
+            aria-label="Mascotte bouclier ProcessGuard"
+            autoplay muted loop playsinline>
+          </video>
+        </div>
 
+      </div>
     </div>
-  </div>
+  </main>
 
   <script>
-    // --- Logique du Slider interactif "Glisser pour entrer" ---
+    /* ---- Slide-to-enter logic (matches React pointer events) ---- */
     const track = document.getElementById('sliderTrack');
     const thumb = document.getElementById('sliderThumb');
-    const progress = document.getElementById('sliderProgress');
+    const fill  = document.getElementById('sliderFill');
     const label = document.getElementById('sliderLabel');
-    const card = document.getElementById('welcomeCard');
+    const card  = document.getElementById('landingCard');
 
-    let isDragging = false;
-    let startX = 0;
-    let currentX = 0;
+    const KNOB = 56;                           // 3.5rem
+    let x = 0, dragging = false, startX = 0, done = false;
 
-    function getMaxDistance() {
-      return track.clientWidth - thumb.clientWidth - 10;
-    }
+    function maxX() { return (track.clientWidth || 300) - KNOB - 8; }
 
-    function onStart(e) {
-      isDragging = true;
-      startX = (e.clientX || (e.touches && e.touches[0].clientX)) - currentX;
+    thumb.addEventListener('pointerdown', e => {
+      if (done) return;
+      thumb.setPointerCapture(e.pointerId);
+      startX = e.clientX - x;
+      dragging = true;
+    });
+    thumb.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      x = Math.max(0, Math.min(maxX(), e.clientX - startX));
+      thumb.style.transform = `translateX(${x}px)`;
       thumb.style.transition = 'none';
-      progress.style.transition = 'none';
-    }
-
-    function onMove(e) {
-      if (!isDragging) return;
-      const clientX = e.clientX || (e.touches && e.touches[0].clientX);
-      const maxDist = getMaxDistance();
-      currentX = Math.max(0, Math.min(clientX - startX, maxDist));
-
-      thumb.style.transform = `translateX(${currentX}px)`;
-      progress.style.width = `${(currentX / maxDist) * 100}%`;
-      label.style.opacity = `${1 - (currentX / maxDist) * 1.5}`;
-
-      // Si l'utilisateur a glissé à plus de 88%
-      if (currentX >= maxDist * 0.88) {
-        completeSlide();
-      }
-    }
-
-    function onEnd() {
-      if (!isDragging) return;
-      isDragging = false;
-      const maxDist = getMaxDistance();
-
-      if (currentX < maxDist * 0.88) {
-        // Retour élastique au début
-        thumb.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1)';
-        progress.style.transition = 'width 0.3s ease';
-        label.style.transition = 'opacity 0.3s ease';
-
-        currentX = 0;
-        thumb.style.transform = 'translateX(0px)';
-        progress.style.width = '0%';
-        label.style.opacity = '1';
-      }
-    }
-
-    function completeSlide() {
-      isDragging = false;
-      const maxDist = getMaxDistance();
-      thumb.style.transform = `translateX(${maxDist}px)`;
-      progress.style.width = '100%';
-      track.classList.add('completed');
-      label.textContent = 'Ouverture...';
-      label.style.opacity = '1';
-
-      // Transition fluide vers le dashboard
-      setTimeout(() => {
-        card.classList.add('fade-out');
+      fill.style.width = (x + KNOB) + 'px';
+      fill.style.transition = 'none';
+      label.style.opacity = 1 - x / (maxX() || 1);
+    });
+    thumb.addEventListener('pointerup', () => {
+      dragging = false;
+      if (x > maxX() * 0.85) {
+        x = maxX();
+        done = true;
+        thumb.style.transition = 'transform .3s';
+        thumb.style.transform = `translateX(${x}px)`;
+        fill.style.transition = 'width .3s';
+        fill.style.width = (x + KNOB) + 'px';
         setTimeout(() => {
-          window.location.href = 'dashboard.html';
-        }, 350);
-      }, 200);
-    }
+          card.classList.add('done');
+          setTimeout(() => { window.location.href = 'dashboard.html'; }, 450);
+        }, 150);
+      } else {
+        x = 0;
+        thumb.style.transition = 'transform .3s';
+        thumb.style.transform = 'translateX(0)';
+        fill.style.transition = 'width .3s';
+        fill.style.width = '0px';
+        label.style.opacity = 1;
+      }
+    });
 
-    // Événements souris
-    thumb.addEventListener('mousedown', onStart);
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onEnd);
-
-    // Événements tactiles
-    thumb.addEventListener('touchstart', onStart, { passive: true });
-    window.addEventListener('touchmove', onMove, { passive: true });
-    window.addEventListener('touchend', onEnd);
-
-    // Clic simple sur le track pour entrer directement
-    track.addEventListener('dblclick', completeSlide);
+    // Double-click shortcut
+    track.addEventListener('dblclick', () => {
+      if (done) return;
+      x = maxX(); done = true;
+      thumb.style.transition = 'transform .3s';
+      thumb.style.transform = `translateX(${x}px)`;
+      fill.style.transition = 'width .3s';
+      fill.style.width = (x + KNOB) + 'px';
+      label.style.opacity = 0;
+      setTimeout(() => {
+        card.classList.add('done');
+        setTimeout(() => { window.location.href = 'dashboard.html'; }, 450);
+      }, 150);
+    });
   </script>
 </body>
 </html>
-
