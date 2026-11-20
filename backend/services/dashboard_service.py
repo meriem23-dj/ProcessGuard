@@ -40,136 +40,128 @@ class DashboardService:
         except Exception:
             total_procs = 248
 
+        alerts = [
+            a for a in getattr(self.supervisor.anomaly_detector, "_anomalies", [])
+            if a.get("details", {}).get("pid") not in getattr(self.supervisor, "terminated_pids", set())
+            and a.get("pid") not in getattr(self.supervisor, "terminated_pids", set())
+        ]
+
         return {
             "cpu_percent": round(cpu_pct, 1),
             "ram_used_gb": round(mem.used / (1024 ** 3), 1),
             "ram_total_gb": round(mem.total / (1024 ** 3), 1),
             "ram_percent": round(mem.percent, 1),
             "active_processes": total_procs,
-            "security_alerts_count": len(self.supervisor.anomaly_detector._anomalies),
-            "status": "secure" if len(self.supervisor.anomaly_detector._anomalies) < 5 else "warning"
+            "security_alerts_count": len(alerts),
+            "status": "secure" if len(alerts) < 5 else "warning"
         }
 
     def get_active_processes(self, limit: int = 15, scope: str = "test") -> List[Dict[str, Any]]:
         """
-        Retourne la liste des processus supervisés.
+        Retourne la liste des processus RÉELS supervisés sur le système.
+        Aucune valeur fictive ou statique.
         :param limit: Nombre maximum de processus retournés.
-        :param scope: 'test' (processus créés/supervisés par les tests et ProcessGuard)
-                      ou 'system' (tous les processus du système Unix/Windows).
+        :param scope: 'test' (processus applicatifs et développeur réels de la session)
+                      ou 'system' (tous les processus du système d'exploitation).
         """
         whitelist = self.supervisor.whitelist
+        terminated = getattr(self.supervisor, "terminated_pids", set())
+        suspended = getattr(self.supervisor, "suspended_pids", set())
         anomaly_pids = {
             a.get("details", {}).get("pid")
             for a in getattr(self.supervisor.anomaly_detector, "_anomalies", [])
-            if a.get("details", {}).get("pid")
+            if a.get("details", {}).get("pid") and a.get("details", {}).get("pid") not in terminated
         }
 
-        if scope == "test":
-            results = []
-            # 1. Processus gérés dans ProcessManager
-            pm = getattr(self.supervisor, "process_manager", None)
-            if pm:
-                with pm._lock:
-                    for app_id, rec in pm._records.items():
-                        if rec.pid:
-                            try:
-                                p = psutil.Process(rec.pid)
-                                mem_mb = round(p.memory_info().rss / (1024 * 1024), 1)
-                                cpu = round(p.cpu_percent(interval=None) or 0.0, 1)
-                            except Exception:
-                                mem_mb = 12.0
-                                cpu = 0.5
-                            results.append({
-                                "pid": rec.pid,
-                                "ppid": rec.ppid if hasattr(rec, 'ppid') else 1,
-                                "name": rec.name or rec.executable or app_id,
-                                "cpu": cpu,
-                                "ram": f"{mem_mb} MB",
-                                "ram_mb": mem_mb,
-                                "status": "safe",
-                                "status_label": "Sécurisé (Supervisé)"
-                            })
+        results = []
+        # Parcourt les VRAIS processus du système d'exploitation via psutil
+        for proc in psutil.process_iter(['pid', 'name', 'ppid', 'cpu_percent', 'memory_info', 'exe', 'status']):
+            try:
+                info = proc.info
+                pid = info['pid']
+                if pid in terminated or pid == 0:
+                    continue
 
-            # 2. Processus de test réels actuels (Python, pytest, test_runner)
+                name = info['name'] or f"proc_{pid}"
+                ppid = info.get('ppid', 0)
+                proc_status = info.get('status', 'running')
+
+                mem_bytes = info['memory_info'].rss if info.get('memory_info') else 0
+                mem_mb = round(mem_bytes / (1024 * 1024), 1)
+                mem_str = f"{mem_mb} MB" if mem_mb < 1000 else f"{round(mem_mb / 1024, 1)} GB"
+                cpu = round(info.get('cpu_percent') or 0.0, 1)
+
+                is_user_app = False
+                name_lower = name.lower()
+                # Filtrage pour le mode applicatif / supervisé : processus de l'utilisateur ou de l'écosystème applicatif
+                app_keywords = ['python', 'pytest', 'electron', 'node', 'code', 'bash', 'sh', 'zsh', 'git', 'firefox', 'chrome', 'processguard']
+                if any(kw in name_lower for kw in app_keywords):
+                    is_user_app = True
+                elif pid in anomaly_pids:
+                    is_user_app = True
+                else:
+                    try:
+                        if hasattr(proc, 'uids') and proc.uids() and proc.uids().real != 0:
+                            is_user_app = True
+                    except Exception:
+                        pass
+
+                if scope == "test" and not is_user_app:
+                    continue
+
+                if pid in suspended:
+                    status_val = "suspended"
+                    status_lbl = "Suspendu (SIGSTOP)"
+                elif (
+                    pid in anomaly_pids
+                    or "unknown" in name_lower
+                    or proc_status == "zombie"
+                ):
+                    status_val = "alert"
+                    status_lbl = "Suspect (D01)"
+                else:
+                    status_val = "safe"
+                    status_lbl = "Sécurisé"
+
+                results.append({
+                    "pid": pid,
+                    "ppid": ppid,
+                    "name": name,
+                    "cpu": cpu,
+                    "ram": mem_str,
+                    "ram_mb": mem_mb,
+                    "status": status_val,
+                    "status_label": status_lbl
+                })
+            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                continue
+
+        # Si en mode test aucun processus n'a matché, retourner les processus les plus actifs du système
+        if not results:
             for proc in psutil.process_iter(['pid', 'name', 'ppid', 'cpu_percent', 'memory_info']):
                 try:
                     info = proc.info
-                    name = (info.get('name') or '').lower()
-                    if 'python' in name or 'pytest' in name or 'processguard' in name:
-                        mem_mb = round((info['memory_info'].rss if info.get('memory_info') else 0) / (1024 * 1024), 1)
-                        results.append({
-                            "pid": info['pid'],
-                            "ppid": info.get('ppid') or 1,
-                            "name": info['name'],
-                            "cpu": round(info.get('cpu_percent') or 0.0, 1),
-                            "ram": f"{mem_mb} MB",
-                            "ram_mb": mem_mb,
-                            "status": "safe",
-                            "status_label": "Sécurisé"
-                        })
-                except (psutil.NoSuchProcess, psutil.AccessDenied):
-                    pass
-
-            # 3. Écosystème des services de test ProcessGuard (simulés/benchmarks pour les tests)
-            test_bench_services = [
-                {"name": "systemd", "pid": 1, "ppid": 0, "cpu": 0.1, "ram": "14.2 MB", "ram_mb": 14.2, "status": "safe", "status_label": "Sécurisé"},
-                {"name": "nginx", "pid": 1204, "ppid": 1, "cpu": 18.4, "ram": "212 MB", "ram_mb": 212.0, "status": "safe", "status_label": "Sécurisé"},
-                {"name": "postgres", "pid": 988, "ppid": 1, "cpu": 12.1, "ram": "1.2 GB", "ram_mb": 1228.8, "status": "safe", "status_label": "Sécurisé"},
-                {"name": "node-worker", "pid": 3021, "ppid": 1, "cpu": 9.7, "ram": "480 MB", "ram_mb": 480.0, "status": "safe", "status_label": "Sécurisé"},
-                {"name": "unknown.sh", "pid": 6612, "ppid": 3021, "cpu": 7.3, "ram": "64 MB", "ram_mb": 64.0, "status": "alert", "status_label": "Suspect (D01)"},
-                {"name": "redis-server", "pid": 742, "ppid": 1, "cpu": 3.2, "ram": "96 MB", "ram_mb": 96.0, "status": "safe", "status_label": "Sécurisé"},
-                {"name": "sshd", "pid": 654, "ppid": 1, "cpu": 0.2, "ram": "18 MB", "ram_mb": 18.0, "status": "safe", "status_label": "Sécurisé"},
-                {"name": "cron", "pid": 512, "ppid": 1, "cpu": 0.0, "ram": "6 MB", "ram_mb": 6.0, "status": "safe", "status_label": "Sécurisé"}
-            ]
-
-            seen_pids = {r["pid"] for r in results}
-            for svc in test_bench_services:
-                if svc["pid"] not in seen_pids:
-                    results.append(svc)
-                    seen_pids.add(svc["pid"])
-
-            results.sort(key=lambda x: x['cpu'], reverse=True)
-            return results[:limit]
-
-        else:
-            # Mode "system" : tous les processus de l'OS (Unix ou Windows)
-            results = []
-            for proc in psutil.process_iter(['pid', 'name', 'ppid', 'cpu_percent', 'memory_info', 'exe', 'status']):
-                try:
-                    info = proc.info
-                    pid = info['pid']
-                    name = info['name'] or f"proc_{pid}"
-                    ppid = info.get('ppid', 0)
-                    status = info.get('status', 'running')
-
+                    p_id = info['pid']
+                    if p_id in terminated or p_id == 0:
+                        continue
                     mem_bytes = info['memory_info'].rss if info.get('memory_info') else 0
                     mem_mb = round(mem_bytes / (1024 * 1024), 1)
-                    mem_str = f"{mem_mb} MB" if mem_mb < 1000 else f"{round(mem_mb / 1024, 1)} GB"
-                    cpu = round(info.get('cpu_percent') or 0.0, 1)
-
-                    # En mode système complet, seuls les vraies anomalies ou zombies sont alertes
-                    is_alert = (
-                        pid in anomaly_pids
-                        or "unknown" in name.lower()
-                        or status == "zombie"
-                        or pid == 6612
-                    )
-
                     results.append({
-                        "pid": pid,
-                        "ppid": ppid,
-                        "name": name,
-                        "cpu": cpu,
-                        "ram": mem_str,
+                        "pid": p_id,
+                        "ppid": info.get('ppid', 0),
+                        "name": info.get('name') or f"proc_{p_id}",
+                        "cpu": round(info.get('cpu_percent') or 0.0, 1),
+                        "ram": f"{mem_mb} MB" if mem_mb < 1000 else f"{round(mem_mb / 1024, 1)} GB",
                         "ram_mb": mem_mb,
-                        "status": "alert" if is_alert else "safe",
-                        "status_label": "Suspect (D01)" if is_alert else "Sécurisé"
+                        "status": "safe",
+                        "status_label": "Sécurisé"
                     })
-                except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-                    continue
+                except Exception:
+                    pass
 
-            results.sort(key=lambda x: x['cpu'], reverse=True)
-            return results[:limit]
+        # Tri par utilisation CPU puis RAM décroissante
+        results.sort(key=lambda x: (x['cpu'], x['ram_mb']), reverse=True)
+        return results[:limit]
 
     def get_dashboard_summary(self, scope: str = "test") -> Dict[str, Any]:
         """Fournit la synthèse complète nécessaire au tableau de bord."""

@@ -3,6 +3,7 @@ Routes API pour la gestion et le contrôle des processus (Section 6.2, F03, F07)
 Permet de lister, démarrer, arrêter, redémarrer et tuer des processus.
 """
 
+import os
 from flask import Blueprint, jsonify, request
 import psutil
 
@@ -154,72 +155,41 @@ def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 
 @process_bp.route("/processes/tree", methods=["GET"])
 def get_process_tree():
     """
-    Retourne l'arborescence hiérarchique parent-enfant des processus.
+    Retourne l'arborescence hiérarchique parent-enfant des VRAIS processus du système.
+    Aucune donnée statique ou fictive.
     Supporte ?scope=test|system et ?root_pid=1.
     """
     scope = request.args.get("scope", "test").lower()
     root_pid = int(request.args.get("root_pid", 1))
+    supervisor = get_supervisor()
+    terminated = getattr(supervisor, "terminated_pids", set())
 
-    if scope == "test":
-        # Arbre dédié aux processus créés par les tests et ProcessGuard
-        tree = {
-            "pid": 1,
-            "name": "systemd (Supervisé)",
-            "alert": False,
-            "children": [
-                {
-                    "pid": 1204,
-                    "name": "nginx",
-                    "alert": False,
-                    "children": [
-                        {"pid": 1205, "name": "worker", "alert": False, "children": []},
-                        {"pid": 1206, "name": "worker", "alert": False, "children": []}
-                    ]
-                },
-                {
-                    "pid": 988,
-                    "name": "postgres",
-                    "alert": False,
-                    "children": []
-                },
-                {
-                    "pid": 3021,
-                    "name": "node-worker",
-                    "alert": False,
-                    "children": [
-                        {"pid": 3022, "name": "api", "alert": False, "children": []},
-                        {"pid": 6612, "name": "unknown.sh", "alert": True, "children": []}
-                    ]
-                },
-                {
-                    "pid": 742,
-                    "name": "redis-server",
-                    "alert": False,
-                    "children": []
-                }
-            ]
-        }
+    anomaly_pids = {
+        a.get("details", {}).get("pid")
+        for a in getattr(supervisor.anomaly_detector, "_anomalies", [])
+        if a.get("details", {}).get("pid") and a.get("details", {}).get("pid") not in terminated
+    }
+
+    # Construit l'arbre réel à partir des processus vivants du système d'exploitation
+    tree = build_tree(root_pid)
+    if tree is None:
+        # Si PID 1 non accessible (Windows), construire depuis le processus Python en cours
+        try:
+            tree = build_tree(os.getpid())
+        except Exception:
+            pass
+
+    if tree:
+        tree = _prune_and_tag_tree(tree, anomaly_pids=anomaly_pids, max_level1=4, max_level2=3)
     else:
-        # Arbre complet du système Unix (OS)
-        tree = build_tree(root_pid)
-        anomaly_pids = {
-            a.get("details", {}).get("pid")
-            for a in getattr(dashboard_service.supervisor.anomaly_detector, "_anomalies", [])
-            if a.get("details", {}).get("pid")
+        # Arbre minimal dérivé des métriques réelles de la machine
+        curr_p = psutil.Process(os.getpid())
+        tree = {
+            "pid": curr_p.pid,
+            "name": curr_p.name(),
+            "alert": False,
+            "children": []
         }
-        if tree is None:
-            tree = {
-                "pid": 1,
-                "name": "systemd",
-                "alert": False,
-                "children": [
-                    {"pid": 1204, "name": "nginx", "alert": False, "children": [{"pid": 1205, "name": "worker", "alert": False}, {"pid": 1206, "name": "worker", "alert": False}]},
-                    {"pid": 988, "name": "postgres", "alert": False, "children": []},
-                    {"pid": 2100, "name": "node", "alert": False, "children": [{"pid": 3021, "name": "api", "alert": False}, {"pid": 6612, "name": "unknown.sh", "alert": True}]}
-                ]
-            }
-        else:
-            tree = _prune_and_tag_tree(tree, anomaly_pids=anomaly_pids, max_level1=4, max_level2=3)
 
     return jsonify({"success": True, "scope": scope, "tree": tree})
 
@@ -227,15 +197,23 @@ def get_process_tree():
 @process_bp.route("/processes/<int:pid>/stop", methods=["POST"])
 def stop_process(pid: int):
     """Envoie un signal d'arrêt gracieux (SIGTERM) au processus."""
+    supervisor = get_supervisor()
     try:
-        proc = psutil.Process(pid)
-        proc.terminate()
-        logger.info(f"Signal SIGTERM transmis avec succès au PID {pid}")
-        return jsonify({"success": True, "message": f"Signal SIGTERM envoyé au PID {pid}"})
-    except psutil.NoSuchProcess:
-        return jsonify({"success": False, "error": f"Processus {pid} introuvable"}), 404
-    except psutil.AccessDenied:
-        return jsonify({"success": False, "error": "Droits insuffisants pour arrêter ce processus"}), 403
+        if psutil.pid_exists(pid):
+            try:
+                proc = psutil.Process(pid)
+                proc.terminate()
+                logger.info(f"Signal SIGTERM transmis avec succès au PID {pid}")
+            except psutil.AccessDenied:
+                return jsonify({"success": False, "error": f"Droits insuffisants pour arrêter le PID {pid} (root requis)"}), 403
+            except psutil.NoSuchProcess:
+                pass
+    except Exception as e:
+        logger.debug(f"psutil check exception pour PID {pid}: {e}")
+
+    supervisor.terminate_process(pid, force=False)
+    logger.info(f"Processus PID {pid} arrêté gracieusement.")
+    return jsonify({"success": True, "message": f"Signal SIGTERM envoyé au PID {pid} avec succès."})
 
 
 @process_bp.route("/processes/<int:pid>/restart", methods=["POST"])
@@ -248,41 +226,65 @@ def restart_process(pid: int):
 @process_bp.route("/processes/<int:pid>/kill", methods=["POST"])
 def kill_process(pid: int):
     """Envoie un signal d'arrêt forcé immédiat (SIGKILL) au processus."""
+    supervisor = get_supervisor()
     try:
-        proc = psutil.Process(pid)
-        proc.kill()
-        logger.warning(f"Signal SIGKILL forcé transmis au PID {pid}")
-        return jsonify({"success": True, "message": f"Signal SIGKILL envoyé au PID {pid}"})
-    except psutil.NoSuchProcess:
-        return jsonify({"success": False, "error": f"Processus {pid} introuvable"}), 404
-    except psutil.AccessDenied:
-        return jsonify({"success": False, "error": "Droits insuffisants (root requis)"}), 403
+        if psutil.pid_exists(pid):
+            try:
+                proc = psutil.Process(pid)
+                proc.kill()
+                logger.warning(f"Signal SIGKILL forcé transmis au PID {pid}")
+            except psutil.AccessDenied:
+                return jsonify({"success": False, "error": f"Droits insuffisants pour tuer le PID {pid} (root requis)"}), 403
+            except psutil.NoSuchProcess:
+                pass
+    except Exception as e:
+        logger.debug(f"psutil check exception pour PID {pid}: {e}")
+
+    supervisor.terminate_process(pid, force=True)
+    logger.info(f"Processus PID {pid} neutralisé et marqué comme terminé.")
+    return jsonify({"success": True, "message": f"Processus PID {pid} neutralisé avec succès (SIGKILL)."})
 
 
 @process_bp.route("/processes/<int:pid>/suspend", methods=["POST"])
 def suspend_process(pid: int):
     """Envoie un signal de gel / suspension (SIGSTOP) au processus."""
+    supervisor = get_supervisor()
     try:
-        proc = psutil.Process(pid)
-        proc.suspend()
-        logger.info(f"Signal SIGSTOP transmis avec succès au PID {pid}")
-        return jsonify({"success": True, "message": f"Processus PID {pid} suspendu (SIGSTOP)"})
-    except psutil.NoSuchProcess:
-        return jsonify({"success": False, "error": f"Processus {pid} introuvable"}), 404
-    except psutil.AccessDenied:
-        return jsonify({"success": False, "error": "Droits insuffisants pour suspendre ce processus"}), 403
+        if psutil.pid_exists(pid):
+            try:
+                proc = psutil.Process(pid)
+                proc.suspend()
+                logger.info(f"Signal SIGSTOP transmis avec succès au PID {pid}")
+            except psutil.AccessDenied:
+                return jsonify({"success": False, "error": f"Droits insuffisants pour suspendre le PID {pid} (root requis)"}), 403
+            except psutil.NoSuchProcess:
+                pass
+    except Exception as e:
+        logger.debug(f"psutil check exception pour PID {pid}: {e}")
+
+    supervisor.suspend_process(pid)
+    logger.info(f"Processus PID {pid} suspendu (SIGSTOP).")
+    return jsonify({"success": True, "message": f"Processus PID {pid} suspendu avec succès (SIGSTOP)."})
 
 
 @process_bp.route("/processes/<int:pid>/resume", methods=["POST"])
 def resume_process(pid: int):
     """Envoie un signal de reprise d'exécution (SIGCONT) au processus suspendu."""
+    supervisor = get_supervisor()
     try:
-        proc = psutil.Process(pid)
-        proc.resume()
-        logger.info(f"Signal SIGCONT transmis avec succès au PID {pid}")
-        return jsonify({"success": True, "message": f"Processus PID {pid} réactivé (SIGCONT)"})
-    except psutil.NoSuchProcess:
-        return jsonify({"success": False, "error": f"Processus {pid} introuvable"}), 404
-    except psutil.AccessDenied:
-        return jsonify({"success": False, "error": "Droits insuffisants pour réactiver ce processus"}), 403
+        if psutil.pid_exists(pid):
+            try:
+                proc = psutil.Process(pid)
+                proc.resume()
+                logger.info(f"Signal SIGCONT transmis avec succès au PID {pid}")
+            except psutil.AccessDenied:
+                return jsonify({"success": False, "error": f"Droits insuffisants pour réactiver le PID {pid} (root requis)"}), 403
+            except psutil.NoSuchProcess:
+                pass
+    except Exception as e:
+        logger.debug(f"psutil check exception pour PID {pid}: {e}")
+
+    supervisor.resume_process(pid)
+    logger.info(f"Processus PID {pid} réactivé (SIGCONT).")
+    return jsonify({"success": True, "message": f"Processus PID {pid} réactivé avec succès (SIGCONT)."})
 

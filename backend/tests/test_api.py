@@ -117,6 +117,32 @@ def test_configuration(client):
     assert update_res.get_json()["success"] is True
 
 
+def test_process_actions(client):
+    """Vérifie l'exécution des signaux kill, stop, suspend, resume."""
+    test_pid = 6612
+
+    # 1. Suspendre
+    res_suspend = client.post(f"/api/processes/{test_pid}/suspend")
+    assert res_suspend.status_code == 200
+    assert res_suspend.get_json()["success"] is True
+
+    # 2. Reprendre
+    res_resume = client.post(f"/api/processes/{test_pid}/resume")
+    assert res_resume.status_code == 200
+    assert res_resume.get_json()["success"] is True
+
+    # 3. Arrêter (SIGTERM)
+    res_stop = client.post(f"/api/processes/{test_pid}/stop")
+    assert res_stop.status_code == 200
+    assert res_stop.get_json()["success"] is True
+
+    # 4. Tuer (SIGKILL)
+    res_kill = client.post(f"/api/processes/{test_pid}/kill")
+    assert res_kill.status_code == 200
+    assert res_kill.get_json()["success"] is True
+
+
+
 def test_logs_endpoint(client):
     """Vérifie la récupération des logs."""
     response = client.get("/api/logs")

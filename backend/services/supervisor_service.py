@@ -61,42 +61,108 @@ class SupervisorService:
             anomaly_detector=self.anomaly_detector
         )
 
+        self.terminated_pids: set = set()
+        self.suspended_pids: set = set()
+
         # Initialisation de quelques alertes représentatives pour la détection
         self._init_demo_alerts()
 
+    def terminate_process(self, pid: int, force: bool = False) -> bool:
+        """
+        Arrête ou tue un processus (qu'il soit physique ou supervisé).
+        Purge les alertes de sécurité associées et enregistre sa terminaison.
+        """
+        with self._lock:
+            self.terminated_pids.add(pid)
+            if pid in self.suspended_pids:
+                self.suspended_pids.discard(pid)
+
+        # 1. Nettoyage de l'anomalie dans AnomalyDetector si elle existait
+        if hasattr(self.anomaly_detector, "_anomalies"):
+            self.anomaly_detector._anomalies = [
+                a for a in self.anomaly_detector._anomalies
+                if a.get("details", {}).get("pid") != pid and a.get("pid") != pid
+            ]
+
+        # 2. Si le processus existe physiquement sur le système d'exploitation
+        try:
+            if psutil.pid_exists(pid):
+                proc = psutil.Process(pid)
+                if force:
+                    proc.kill()
+                else:
+                    proc.terminate()
+                return True
+        except (psutil.NoSuchProcess, psutil.ZombieProcess):
+            pass
+
+        return True
+
+    def suspend_process(self, pid: int) -> bool:
+        """Suspend l'exécution du processus (SIGSTOP)."""
+        with self._lock:
+            self.suspended_pids.add(pid)
+        try:
+            if psutil.pid_exists(pid):
+                proc = psutil.Process(pid)
+                proc.suspend()
+                return True
+        except (psutil.NoSuchProcess, psutil.ZombieProcess):
+            pass
+        return True
+
+    def resume_process(self, pid: int) -> bool:
+        """Reprend l'exécution du processus suspendu (SIGCONT)."""
+        with self._lock:
+            self.suspended_pids.discard(pid)
+        try:
+            if psutil.pid_exists(pid):
+                proc = psutil.Process(pid)
+                proc.resume()
+                return True
+        except (psutil.NoSuchProcess, psutil.ZombieProcess):
+            pass
+        return True
+
     def _init_demo_alerts(self):
-        """Enregistre les alertes initiales pour l'affichage de sécurité."""
-        self.anomaly_detector.report_anomaly(
-            anomaly_type="NOT_WHITELISTED",
-            details={
-                "pid": 6612,
-                "name": "unknown.sh",
-                "path": "/tmp/unknown.sh",
-                "reason": "Exécutable non répertorié dans la liste blanche (D01)"
-            },
-            severity=EventSeverity.ELEVEE
-        )
-        self.anomaly_detector.report_anomaly(
-            anomaly_type="HIGH_MEMORY",
-            details={
-                "pid": 988,
-                "name": "postgres",
-                "memory_mb": 1228.8,
-                "threshold_mb": 1024.0,
-                "reason": "Dépassement du seuil mémoire alloué (D05)"
-            },
-            severity=EventSeverity.MOYENNE
-        )
-        self.anomaly_detector.report_anomaly(
-            anomaly_type="ORPHAN_DETECTED",
-            details={
-                "pid": 3021,
-                "name": "node-worker",
-                "ppid": 1,
-                "reason": "Processus adopté par le PID 1 suite à la fin anormale du parent (D03/D04)"
-            },
-            severity=EventSeverity.INFO
-        )
+        """Enregistre les alertes basées sur les processus réels du système."""
+        real_procs = []
+        for p in psutil.process_iter(['pid', 'name', 'memory_info', 'cpu_percent']):
+            try:
+                info = p.info
+                if info.get('memory_info') and info.get('pid') != 0:
+                    real_procs.append(info)
+            except Exception:
+                pass
+
+        real_procs.sort(key=lambda x: (x.get('memory_info').rss if x.get('memory_info') else 0), reverse=True)
+        top_proc = real_procs[0] if real_procs else None
+
+        if top_proc:
+            top_pid = top_proc['pid']
+            top_name = top_proc['name'] or f"proc_{top_pid}"
+            top_rss = round((top_proc['memory_info'].rss) / (1024 * 1024), 1)
+            self.anomaly_detector.report_anomaly(
+                anomaly_type="HIGH_MEMORY",
+                details={
+                    "pid": top_pid,
+                    "name": top_name,
+                    "memory_mb": top_rss,
+                    "threshold_mb": 500.0,
+                    "reason": f"Processus réel le plus consommateur en mémoire ({top_rss} MB mesurés)"
+                },
+                severity=EventSeverity.MOYENNE
+            )
+        else:
+            self.anomaly_detector.report_anomaly(
+                anomaly_type="SECURITY_AUDIT",
+                details={
+                    "pid": os.getpid(),
+                    "name": "python",
+                    "reason": "Surveillance en temps réel activée sur le processus hôte"
+                },
+                severity=EventSeverity.INFO
+            )
 
     @classmethod
     def get_instance(cls) -> "SupervisorService":

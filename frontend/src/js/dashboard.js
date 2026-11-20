@@ -192,6 +192,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const res = await API.isolateProcess(pid);
         alert(res.message || `Processus PID ${pid} placé sous confinement.`);
         syncWithBackend();
+        loadAllProcesses();
+        loadProcessTree();
         loadAlertsFeed();
       }
     } catch (err) {
@@ -207,6 +209,8 @@ document.addEventListener('DOMContentLoaded', () => {
         alert(res.message || `Signal SIGTERM transmis au PID ${pid}.`);
         syncWithBackend();
         loadAllProcesses();
+        loadProcessTree();
+        loadAlertsFeed();
       }
     } catch (err) {
       alert(`Erreur lors de l'arrêt : ${err.message}`);
@@ -221,6 +225,8 @@ document.addEventListener('DOMContentLoaded', () => {
         alert(res.message || `Processus PID ${pid} suspendu (SIGSTOP).`);
         syncWithBackend();
         loadAllProcesses();
+        loadProcessTree();
+        loadAlertsFeed();
       }
     } catch (err) {
       alert(`Erreur lors de la suspension : ${err.message}`);
@@ -234,6 +240,8 @@ document.addEventListener('DOMContentLoaded', () => {
         alert(res.message || `Processus PID ${pid} réactivé (SIGCONT).`);
         syncWithBackend();
         loadAllProcesses();
+        loadProcessTree();
+        loadAlertsFeed();
       }
     } catch (err) {
       alert(`Erreur lors de la reprise : ${err.message}`);
@@ -248,6 +256,8 @@ document.addEventListener('DOMContentLoaded', () => {
         alert(res.message || `Signal SIGKILL transmis au PID ${pid}.`);
         syncWithBackend();
         loadAllProcesses();
+        loadProcessTree();
+        loadAlertsFeed();
       }
     } catch (err) {
       alert(`Erreur lors du kill : ${err.message}`);
@@ -310,28 +320,39 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderAllProcessesTable(processes) {
     if (!allProcTableBody || !processes) return;
     allProcTableBody.innerHTML = processes.map(p => {
-      const isSafe = p.status === 'safe' || p.status === 'running' || p.status === 'sleeping' || p.status === 'idle';
+      const isSuspended = p.status === 'suspended';
+      const isSafe = !isSuspended && (p.status === 'safe' || p.status === 'running' || p.status === 'sleeping' || p.status === 'idle');
       const cpu = Number(p.cpu || p.cpu_percent || 0);
       const cpuFillWidth = Math.min(100, Math.max(5, cpu * 4));
-      const statusLabel = isSafe ? 'Sécurisé' : 'Suspect';
-      const statusClass = isSafe ? 'status-safe' : 'status-alert';
+      const statusLabel = isSuspended ? 'Suspendu' : (isSafe ? 'Sécurisé' : 'Suspect');
+      const statusClass = isSuspended ? 'status-safe' : (isSafe ? 'status-safe' : 'status-alert');
       const ramStr = p.ram || (p.memory_mb ? `${p.memory_mb} MB` : '32 MB');
       const ppidVal = (p.ppid !== undefined && p.ppid !== null) ? p.ppid : (p.pid === 1 ? 0 : 1);
 
-      const actionBtns = isSafe
-        ? `
+      let actionBtns = '';
+      if (isSuspended) {
+        actionBtns = `
+          <div class="action-btn-group">
+            <button class="btn-action-sm resume" title="Envoyer SIGCONT (Reprendre)" onclick="window.resumeProcess(${p.pid})">Reprendre</button>
+            <button class="btn-action-sm kill" title="Envoyer SIGKILL (Arrêt forcé)" onclick="window.killProcess(${p.pid})">Tuer</button>
+          </div>
+        `;
+      } else if (isSafe) {
+        actionBtns = `
           <div class="action-btn-group">
             <button class="btn-action-sm stop" title="Envoyer SIGTERM (Arrêt gracieux)" onclick="window.stopProcess(${p.pid})">Arrêter</button>
             <button class="btn-action-sm suspend" title="Envoyer SIGSTOP (Suspendre)" onclick="window.suspendProcess(${p.pid})">Suspendre</button>
             <button class="btn-action-sm kill" title="Envoyer SIGKILL (Arrêt forcé)" onclick="window.killProcess(${p.pid})">Tuer</button>
           </div>
-        `
-        : `
+        `;
+      } else {
+        actionBtns = `
           <div class="action-btn-group">
             <button class="btn-action-sm isolate" title="Confinement de sécurité immédiat" onclick="window.isolateProcess(${p.pid})">Isoler</button>
             <button class="btn-action-sm kill" title="Envoyer SIGKILL (Arrêt forcé)" onclick="window.killProcess(${p.pid})">Tuer</button>
           </div>
         `;
+      }
 
       return `
         <tr>
@@ -440,18 +461,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     } catch (_) {}
 
-    // Fallback dynamique
-    const defaultProcs = [
-      { name: 'systemd', pid: 1, ppid: 0, cpu: 0.1, ram: '14.2 MB', status: 'safe' },
-      { name: 'nginx', pid: 1204, ppid: 1, cpu: 18.4, ram: '212 MB', status: 'safe' },
-      { name: 'postgres', pid: 988, ppid: 1, cpu: 12.1, ram: '1.2 GB', status: 'safe' },
-      { name: 'node-worker', pid: 3021, ppid: 1, cpu: 9.7, ram: '480 MB', status: 'safe' },
-      { name: 'unknown.sh', pid: 6612, ppid: 3021, cpu: 7.3, ram: '64 MB', status: 'alert' },
-      { name: 'redis-server', pid: 742, ppid: 1, cpu: 3.2, ram: '96 MB', status: 'safe' },
-      { name: 'sshd', pid: 654, ppid: 1, cpu: 0.2, ram: '18 MB', status: 'safe' },
-      { name: 'cron', pid: 512, ppid: 1, cpu: 0.0, ram: '6 MB', status: 'safe' }
-    ];
-    renderAllProcessesTable(defaultProcs);
+    allProcTableBody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--muted-foreground);">Aucun processus actif détecté.</td></tr>';
   }
 
   // =========================================================================
@@ -583,35 +593,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     } catch (_) {}
 
-    // Arbre hiérarchique par défaut représentatif (si l'API démarre)
-    const fallbackTree = {
-      pid: 1,
-      name: "systemd",
-      children: [
-        {
-          pid: 1204,
-          name: "nginx",
-          children: [
-            { pid: 1205, name: "worker" },
-            { pid: 1206, name: "worker" }
-          ]
-        },
-        {
-          pid: 988,
-          name: "postgres",
-          children: []
-        },
-        {
-          pid: 2100,
-          name: "node",
-          children: [
-            { pid: 3021, name: "api" },
-            { pid: 6612, name: "unknown.sh", alert: true }
-          ]
-        }
-      ]
-    };
-    renderProcessTreeSVG(processTreeContainer, fallbackTree);
+    processTreeContainer.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:rgba(233,245,253,0.5);">Chargement de l\'arborescence réelle des processus…</div>';
   }
 
   // Chargement des logs depuis l'API
