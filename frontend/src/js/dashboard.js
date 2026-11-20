@@ -310,12 +310,13 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderAllProcessesTable(processes) {
     if (!allProcTableBody || !processes) return;
     allProcTableBody.innerHTML = processes.map(p => {
-      const isSafe = p.status === 'safe' || p.status === 'running';
+      const isSafe = p.status === 'safe' || p.status === 'running' || p.status === 'sleeping' || p.status === 'idle';
       const cpu = Number(p.cpu || p.cpu_percent || 0);
       const cpuFillWidth = Math.min(100, Math.max(5, cpu * 4));
       const statusLabel = isSafe ? 'Sécurisé' : 'Suspect';
       const statusClass = isSafe ? 'status-safe' : 'status-alert';
       const ramStr = p.ram || (p.memory_mb ? `${p.memory_mb} MB` : '32 MB');
+      const ppidVal = (p.ppid !== undefined && p.ppid !== null) ? p.ppid : (p.pid === 1 ? 0 : 1);
 
       const actionBtns = isSafe
         ? `
@@ -336,7 +337,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <tr>
           <td class="name">${escapeHtml(p.name)}</td>
           <td class="pid">${p.pid}</td>
-          <td>${p.ppid || 1}</td>
+          <td>${ppidVal}</td>
           <td>
             <div class="cpu-cell">
               <div class="cpu-track"><div class="cpu-fill" style="width: ${cpuFillWidth.toFixed(1)}%;"></div></div>
@@ -405,9 +406,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!allProcTableBody) return;
     try {
       if (API) {
-        const res = await API.getProcesses('all', 50);
-        if (res && res.success && res.data && res.data.processes) {
-          renderAllProcessesTable(res.data.processes);
+        const res = await API.getProcesses('all', 100);
+        const procList = (res && res.processes) || (res && res.data && res.data.processes);
+        if (procList && Array.isArray(procList)) {
+          renderAllProcessesTable(procList);
           return;
         }
       }
@@ -439,7 +441,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Racine (PID 1 / systemd)
     const rootId = `node-${tree.pid}`;
-    const isRootAlert = Boolean(tree.alert || (tree.status && tree.status !== 'safe' && tree.status !== 'running'));
+    const isRootAlert = Boolean(tree.alert || tree.status === 'zombie' || tree.status === 'alert' || tree.status === 'suspect');
     nodes.push({
       id: rootId,
       pid: tree.pid,
@@ -450,13 +452,13 @@ document.addEventListener('DOMContentLoaded', () => {
       y: 45
     });
 
-    const l1 = tree.children || [];
+    const l1 = (tree.children || []).slice(0, 5);
     const l1Count = l1.length || 1;
 
     l1.forEach((child, i) => {
       const childId = `node-${child.pid}`;
-      const x1 = l1Count === 1 ? 300 : 130 + (i / (l1Count - 1)) * 340;
-      const isL1Alert = Boolean(child.alert || (child.status && child.status !== 'safe' && child.status !== 'running'));
+      const x1 = l1Count === 1 ? 300 : 120 + (i / (l1Count - 1)) * 360;
+      const isL1Alert = Boolean(child.alert || child.status === 'zombie' || child.status === 'alert' || child.status === 'suspect');
 
       nodes.push({
         id: childId,
@@ -469,13 +471,13 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       edges.push([rootId, childId, isL1Alert]);
 
-      const l2 = child.children || [];
+      const l2 = (child.children || []).slice(0, 3);
       if (l2.length > 0) {
-        const spread = Math.min(130, 65 * l2.length);
+        const spread = Math.min(100, 45 * l2.length);
         l2.forEach((gc, j) => {
           const gcId = `node-${gc.pid}`;
           const x2 = l2.length === 1 ? x1 : x1 - spread / 2 + (j / (l2.length - 1)) * spread;
-          const isGcAlert = Boolean(gc.alert || (gc.status && gc.status !== 'safe' && gc.status !== 'running'));
+          const isGcAlert = Boolean(gc.alert || gc.status === 'zombie' || gc.status === 'alert' || gc.status === 'suspect');
 
           nodes.push({
             id: gcId,
@@ -483,7 +485,7 @@ document.addEventListener('DOMContentLoaded', () => {
             name: gc.name,
             alert: isGcAlert,
             isRoot: false,
-            x: Math.round(Math.max(50, Math.min(550, x2))),
+            x: Math.round(Math.max(40, Math.min(560, x2))),
             y: 225
           });
           edges.push([childId, gcId, isGcAlert]);

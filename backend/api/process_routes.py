@@ -34,7 +34,10 @@ def list_processes():
     return jsonify({
         "success": True,
         "count": len(procs),
-        "processes": procs
+        "processes": procs,
+        "data": {
+            "processes": procs
+        }
     })
 
 
@@ -63,22 +66,109 @@ def get_process_details(pid: int):
         return jsonify({"success": False, "error": f"Accès refusé pour le processus {pid}"}), 403
 
 
+def _prune_and_tag_tree(node: dict, whitelist=None, max_level1: int = 4, max_level2: int = 3) -> dict:
+    """
+    Émonde et taggue l'arborescence pour un affichage lisible et ergonomique dans le dashboard.
+    - Évite l'entassement des 80+ processus sous PID 1 sous Linux.
+    - Préserve systématiquement les branches suspectes ou anormales.
+    - Règle les alertes pour que seuls les vrais suspects/anomalies soient taggués en alerte (pink).
+    """
+    if not node:
+        return node
+
+    # Déterminer si ce nœud racine est en alerte
+    name = str(node.get("name") or "").lower()
+    status = str(node.get("status") or "").lower()
+    is_alert = bool(
+        node.get("alert")
+        or "unknown" in name
+        or status == "zombie"
+        or (whitelist and not whitelist.is_allowed(node.get("name", "")))
+    )
+    node["alert"] = is_alert
+
+    raw_children = node.get("children") or []
+    if not raw_children:
+        node["children"] = []
+        return node
+
+    # Taguer d'abord les enfants
+    tagged_children = []
+    for c in raw_children:
+        c_name = str(c.get("name") or "").lower()
+        c_status = str(c.get("status") or "").lower()
+        c_alert = bool(
+            c.get("alert")
+            or "unknown" in c_name
+            or c_status == "zombie"
+            or (whitelist and not whitelist.is_allowed(c.get("name", "")))
+        )
+        c["alert"] = c_alert
+        tagged_children.append(c)
+
+    def has_alert_descendant(item: dict) -> bool:
+        if item.get("alert"):
+            return True
+        for sub in item.get("children") or []:
+            if has_alert_descendant(sub):
+                return True
+        return False
+
+    # Trier pour privilégier :
+    # 1. Les branches avec alertes
+    # 2. Les branches avec des sous-processus actifs (enfants)
+    # 3. Le CPU ou la mémoire
+    def sort_key(item: dict):
+        alert_score = 1000 if has_alert_descendant(item) else 0
+        children_score = min(len(item.get("children") or []), 10) * 10
+        cpu_score = item.get("cpu_percent") or 0.0
+        return alert_score + children_score + cpu_score
+
+    tagged_children.sort(key=sort_key, reverse=True)
+    selected_children = tagged_children[:max_level1]
+
+    # Pour chaque enfant sélectionné, limiter ses petits-enfants (Level 2) à max_level2
+    for child in selected_children:
+        gc_list = child.get("children") or []
+        for gc in gc_list:
+            gc_name = str(gc.get("name") or "").lower()
+            gc_status = str(gc.get("status") or "").lower()
+            gc["alert"] = bool(
+                gc.get("alert")
+                or "unknown" in gc_name
+                or gc_status == "zombie"
+                or (whitelist and not whitelist.is_allowed(gc.get("name", "")))
+            )
+            gc["children"] = []
+        gc_list.sort(key=lambda g: (100 if g.get("alert") else 0) + (g.get("cpu_percent") or 0), reverse=True)
+        child["children"] = gc_list[:max_level2]
+
+    node["children"] = selected_children
+    return node
+
+
 @process_bp.route("/processes/tree", methods=["GET"])
 def get_process_tree():
     """Retourne l'arborescence hiérarchique parent-enfant des processus."""
     root_pid = int(request.args.get("root_pid", 1))
     tree = build_tree(root_pid)
+    whitelist = dashboard_service.supervisor.whitelist if hasattr(dashboard_service, "supervisor") else None
+
     if tree is None:
         # Fallback arbre générique représentatif si PID 1 non accessible (Windows)
         tree = {
             "pid": 1,
             "name": "systemd",
+            "alert": False,
             "children": [
-                {"pid": 1204, "name": "nginx", "children": [{"pid": 1205, "name": "worker"}, {"pid": 1206, "name": "worker"}]},
-                {"pid": 988, "name": "postgres", "children": []},
-                {"pid": 2100, "name": "node", "children": [{"pid": 3021, "name": "api"}, {"pid": 6612, "name": "unknown.sh", "alert": True}]}
+                {"pid": 1204, "name": "nginx", "alert": False, "children": [{"pid": 1205, "name": "worker", "alert": False}, {"pid": 1206, "name": "worker", "alert": False}]},
+                {"pid": 988, "name": "postgres", "alert": False, "children": []},
+                {"pid": 2100, "name": "node", "alert": False, "children": [{"pid": 3021, "name": "api", "alert": False}, {"pid": 6612, "name": "unknown.sh", "alert": True}]}
             ]
         }
+    else:
+        tree = _prune_and_tag_tree(tree, whitelist=whitelist, max_level1=4, max_level2=3)
+
     return jsonify({"success": True, "tree": tree})
 
 

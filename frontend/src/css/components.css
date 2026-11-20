@@ -621,6 +621,16 @@
   flex: 1;
   animation: fadeInView 0.2s ease-out;
 }
+#view-processes .proc-card,
+#view-configuration .proc-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+#view-processes .proc-table,
+#view-configuration .proc-table {
+  flex: 1;
+}
 @keyframes fadeInView {
   from { opacity: 0; transform: translateY(4px); }
   to   { opacity: 1; transform: translateY(0); }
