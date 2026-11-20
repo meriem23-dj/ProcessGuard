@@ -3,7 +3,7 @@ Routes API pour la télémétrie et les métriques de surveillance (Section 6.2,
 Fournit les métriques CPU/RAM en temps réel et les données de dashboard.
 """
 
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, request
 
 from backend.services.dashboard_service import DashboardService
 from backend.utils.logger import get_logger
@@ -23,7 +23,8 @@ def get_metrics():
 @monitoring_bp.route("/monitoring/dashboard", methods=["GET"])
 def get_dashboard_data():
     """Retourne la totalité des données consolidées pour le tableau de bord frontend."""
-    summary = dashboard_service.get_dashboard_summary()
+    scope = request.args.get("scope", "test").lower()
+    summary = dashboard_service.get_dashboard_summary(scope=scope)
     return jsonify({"success": True, "data": summary})
 
 

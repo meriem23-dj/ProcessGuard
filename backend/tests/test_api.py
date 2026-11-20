@@ -33,22 +33,37 @@ def test_api_health(client):
 
 
 def test_list_processes(client):
-    """Vérifie l'endpoint de liste des processus."""
-    response = client.get("/api/processes")
+    """Vérifie l'endpoint de liste des processus (scopes test et system)."""
+    response = client.get("/api/processes?scope=test")
     assert response.status_code == 200
     data = response.get_json()
     assert data["success"] is True
     assert "processes" in data
     assert isinstance(data["processes"], list)
+    assert data["scope"] == "test"
+
+    response_sys = client.get("/api/processes?scope=system")
+    assert response_sys.status_code == 200
+    data_sys = response_sys.get_json()
+    assert data_sys["success"] is True
+    assert data_sys["scope"] == "system"
 
 
 def test_get_process_tree(client):
-    """Vérifie l'arborescence des processus."""
-    response = client.get("/api/processes/tree")
+    """Vérifie l'arborescence des processus (scopes test et system)."""
+    response = client.get("/api/processes/tree?scope=test")
     assert response.status_code == 200
     data = response.get_json()
     assert data["success"] is True
     assert "tree" in data
+    assert data["scope"] == "test"
+
+    response_sys = client.get("/api/processes/tree?scope=system")
+    assert response_sys.status_code == 200
+    data_sys = response_sys.get_json()
+    assert data_sys["success"] is True
+    assert "tree" in data_sys
+    assert data_sys["scope"] == "system"
 
 
 def test_monitoring_metrics(client):

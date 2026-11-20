@@ -49,8 +49,8 @@ const API = {
   },
 
   // 2. Synthèse Dashboard
-  async getDashboard() {
-    return await this.request('/monitoring/dashboard');
+  async getDashboard(scope = 'test') {
+    return await this.request(`/monitoring/dashboard?scope=${scope}`);
   },
 
   // 3. Métriques Télémétrie
@@ -59,13 +59,13 @@ const API = {
   },
 
   // 4. Liste des Processus
-  async getProcesses(filter = 'all', limit = 50) {
-    return await this.request(`/processes?filter=${filter}&limit=${limit}`);
+  async getProcesses(filter = 'all', limit = 50, scope = 'test') {
+    return await this.request(`/processes?filter=${filter}&limit=${limit}&scope=${scope}`);
   },
 
   // 5. Arborescence Processus
-  async getProcessTree(rootPid = 1) {
-    return await this.request(`/processes/tree?root_pid=${rootPid}`);
+  async getProcessTree(rootPid = 1, scope = 'test') {
+    return await this.request(`/processes/tree?root_pid=${rootPid}&scope=${scope}`);
   },
 
   // 6. Signaux de contrôle Processus

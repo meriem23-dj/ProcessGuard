@@ -401,12 +401,37 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (_) {}
   }
 
+  // Scope de supervision : 'test' (Processus de test) vs 'system' (Tous les processus UNIX)
+  let currentScope = 'test';
+
+  function setScope(scope) {
+    currentScope = scope;
+    document.querySelectorAll('.scope-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-scope') === scope);
+    });
+    const lblScopeDesc = document.getElementById('lblScopeDesc');
+    if (lblScopeDesc) {
+      lblScopeDesc.textContent = scope === 'test' ? 'Mode : Tests & Supervisés' : 'Mode : Système UNIX complet';
+    }
+    loadProcessTree();
+    loadAllProcesses();
+    syncWithBackend();
+  }
+
+  // Écouteurs sur les boutons de sélection de scope
+  document.querySelectorAll('.scope-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      const targetScope = e.currentTarget.getAttribute('data-scope');
+      if (targetScope) setScope(targetScope);
+    });
+  });
+
   // Chargement des processus complets depuis l'API
   async function loadAllProcesses() {
     if (!allProcTableBody) return;
     try {
       if (API) {
-        const res = await API.getProcesses('all', 100);
+        const res = await API.getProcesses('all', 100, currentScope);
         const procList = (res && res.processes) || (res && res.data && res.data.processes);
         if (procList && Array.isArray(procList)) {
           renderAllProcessesTable(procList);
@@ -550,7 +575,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!processTreeContainer) return;
     try {
       if (API) {
-        const res = await API.getProcessTree();
+        const res = await API.getProcessTree(1, currentScope);
         if (res && res.success && res.tree) {
           renderProcessTreeSVG(processTreeContainer, res.tree);
           return;
@@ -619,7 +644,7 @@ document.addEventListener('DOMContentLoaded', () => {
   async function syncWithBackend() {
     if (API) {
       try {
-        const res = await API.getDashboard();
+        const res = await API.getDashboard(currentScope);
         if (res && res.success && res.data) {
           const data = res.data;
 

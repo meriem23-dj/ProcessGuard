@@ -278,7 +278,10 @@
                   </svg>
                   <span>Arbre des Processus (Hiérarchie Parent-Enfant)</span>
                 </div>
-                <span class="pill-ghost" id="treeStatusBadge">Temps réel · F14</span>
+                <div class="tree-scope-toggle">
+                  <button class="scope-btn active" data-scope="test" id="btnTreeScopeTest" title="Voir uniquement les processus créés par les tests">🧪 Tests</button>
+                  <button class="scope-btn" data-scope="system" id="btnTreeScopeSystem" title="Voir tous les processus du système UNIX">🖥️ Système UNIX</button>
+                </div>
               </div>
 
               <!-- Conteneur SVG dynamique généré depuis /api/processes/tree -->
@@ -437,8 +440,14 @@
         <div id="view-processes" class="view-panel">
           <div class="proc-card">
             <div class="proc-card-top">
-              <span class="title">Liste de tous les processus supervisés</span>
-              <span class="ts">Surveillance continue</span>
+              <div>
+                <span class="title">Supervision des Processus</span>
+                <span class="ts" id="lblScopeDesc" style="margin-left: 0.75rem;">Mode : Tests & Supervisés</span>
+              </div>
+              <div class="table-scope-toggle">
+                <button class="scope-btn active" data-scope="test" id="btnTableScopeTest" title="Afficher uniquement les processus créés par les tests">🧪 Tests & Supervisés</button>
+                <button class="scope-btn" data-scope="system" id="btnTableScopeSystem" title="Afficher tous les processus système UNIX">🖥️ Système UNIX complet</button>
+              </div>
             </div>
             <table class="proc-table">
               <thead>
