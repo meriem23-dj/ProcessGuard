@@ -35,16 +35,22 @@ def isolate_process():
     supervisor = get_supervisor()
     logger.warning(f"Action de confinement de sécurité déclenchée pour le PID {pid}")
     
-    # Enregistrement de l'action dans les incidents
-    supervisor.incident_manager.handle_incident(
-        anomaly_type="PROCESS_ISOLATED",
-        process=None,
-        details={"pid": pid, "action": "freeze_sigstop"}
-    )
+    # 1. Gel immédiat de l'exécution (SIGSTOP)
+    supervisor.incident_manager.suspend_process(pid)
+
+    # 2. Déclenchement de la procédure officielle de réponse à incident (IncidentManager)
+    report = supervisor.incident_manager.handle({
+        "type": "NOT_WHITELISTED",
+        "severity": "elevee",
+        "pid": pid,
+        "id": f"proc_{pid}",
+        "action": "freeze_sigstop"
+    })
 
     return jsonify({
         "success": True,
-        "message": f"Processus PID {pid} placé sous confinement et gelé avec succès."
+        "message": f"Processus PID {pid} placé sous confinement et gelé avec succès (SIGSTOP).",
+        "report": report
     })
 
 

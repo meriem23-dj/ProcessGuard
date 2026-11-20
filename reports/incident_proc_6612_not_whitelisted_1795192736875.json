@@ -1,0 +1,19 @@
+{
+  "incident_id": "INC-1795192736-1",
+  "type": "NOT_WHITELISTED",
+  "severity": "elevee",
+  "app_id": "proc_6612",
+  "pid": 6612,
+  "timestamp": 1795192736.8751323,
+  "datetime": "2026-11-20T17:38:56.875134",
+  "alert_details": {
+    "type": "NOT_WHITELISTED",
+    "severity": "elevee",
+    "pid": 6612,
+    "id": "proc_6612",
+    "action": "freeze_sigstop"
+  },
+  "process_record": null,
+  "actions_taken": [],
+  "status": "HANDLED"
+}

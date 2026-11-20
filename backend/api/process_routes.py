@@ -115,3 +115,32 @@ def kill_process(pid: int):
         return jsonify({"success": False, "error": f"Processus {pid} introuvable"}), 404
     except psutil.AccessDenied:
         return jsonify({"success": False, "error": "Droits insuffisants (root requis)"}), 403
+
+
+@process_bp.route("/processes/<int:pid>/suspend", methods=["POST"])
+def suspend_process(pid: int):
+    """Envoie un signal de gel / suspension (SIGSTOP) au processus."""
+    try:
+        proc = psutil.Process(pid)
+        proc.suspend()
+        logger.info(f"Signal SIGSTOP transmis avec succès au PID {pid}")
+        return jsonify({"success": True, "message": f"Processus PID {pid} suspendu (SIGSTOP)"})
+    except psutil.NoSuchProcess:
+        return jsonify({"success": False, "error": f"Processus {pid} introuvable"}), 404
+    except psutil.AccessDenied:
+        return jsonify({"success": False, "error": "Droits insuffisants pour suspendre ce processus"}), 403
+
+
+@process_bp.route("/processes/<int:pid>/resume", methods=["POST"])
+def resume_process(pid: int):
+    """Envoie un signal de reprise d'exécution (SIGCONT) au processus suspendu."""
+    try:
+        proc = psutil.Process(pid)
+        proc.resume()
+        logger.info(f"Signal SIGCONT transmis avec succès au PID {pid}")
+        return jsonify({"success": True, "message": f"Processus PID {pid} réactivé (SIGCONT)"})
+    except psutil.NoSuchProcess:
+        return jsonify({"success": False, "error": f"Processus {pid} introuvable"}), 404
+    except psutil.AccessDenied:
+        return jsonify({"success": False, "error": "Droits insuffisants pour réactiver ce processus"}), 403
+

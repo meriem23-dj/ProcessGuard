@@ -81,6 +81,14 @@ const API = {
     return await this.request(`/processes/${pid}/kill`, { method: 'POST' });
   },
 
+  async suspendProcess(pid) {
+    return await this.request(`/processes/${pid}/suspend`, { method: 'POST' });
+  },
+
+  async resumeProcess(pid) {
+    return await this.request(`/processes/${pid}/resume`, { method: 'POST' });
+  },
+
   // 7. Sécurité & Confinement
   async isolateProcess(pid) {
     return await this.request('/security/isolate', {
