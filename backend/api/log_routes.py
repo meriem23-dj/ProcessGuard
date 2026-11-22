@@ -2,14 +2,13 @@
 Routes API pour la consultation et le streaming des journaux d'événements (Logs).
 """
 
-from flask import Blueprint, jsonify, request
+from datetime import datetime
 from pathlib import Path
+import time
+from flask import Blueprint, jsonify, request
 
 from backend.services.supervisor_service import get_supervisor
 from backend.utils.logger import get_logger
-
-from datetime import datetime
-import time
 
 logger = get_logger("LogRoutes")
 log_bp = Blueprint("log_bp", __name__)
@@ -37,8 +36,50 @@ def get_logs():
     supervisor = get_supervisor()
 
     formatted_logs = []
+    seen_msgs = set()
 
-    # 1. Événements enregistrés dans l'EventQueue
+    # 1. Lecture préalable du fichier de log historique (anciens logs)
+    log_file = Path(__file__).resolve().parent.parent / "logs" / "processguard.log"
+    if log_file.exists():
+        try:
+            with open(log_file, "r", encoding="utf-8", errors="ignore") as f:
+                lines = f.readlines()[-limit:]
+                for line in lines:
+                    line_clean = line.strip()
+                    if line_clean and line_clean not in seen_msgs:
+                        lvl = "INFO"
+                        if "CRITICAL" in line_clean or "ERROR" in line_clean or "ELEV" in line_clean:
+                            lvl = "CRIT"
+                        elif "WARN" in line_clean:
+                            lvl = "WARN"
+                        formatted_logs.append({
+                            "timestamp": line_clean[:19] if len(line_clean) >= 19 else datetime.now().strftime("%H:%M:%S"),
+                            "level": lvl,
+                            "message": line_clean
+                        })
+                        seen_msgs.add(line_clean)
+        except Exception as e:
+            logger.debug(f"Impossible de lire le fichier de log : {e}")
+
+    # 2. Anomalies actives du détecteur (garantir la traçabilité des alertes)
+    for anom in getattr(supervisor.anomaly_detector, "_anomalies", []):
+        atype = anom.get("type", "ANOMALIE")
+        det = anom.get("details", {})
+        pid = det.get("pid")
+        name = det.get("name") or "processus"
+        reason = det.get("reason") or "Comportement anormal détecté"
+        raw_sev = str(anom.get("severity", "INFO")).upper()
+        level = "CRIT" if ("ELEV" in raw_sev or "CRIT" in raw_sev) else ("WARN" if ("MOY" in raw_sev or "WARN" in raw_sev) else "INFO")
+        msg = f"[{atype}] {name} (PID {pid}) : {reason}"
+        if msg not in seen_msgs:
+            formatted_logs.append({
+                "timestamp": _format_event_time(anom.get("timestamp", time.time())),
+                "level": level,
+                "message": msg
+            })
+            seen_msgs.add(msg)
+
+    # 3. Événements récents en direct depuis l'EventQueue (actions en direct prioritaires)
     events = supervisor.events.history(limit=limit)
     for ev in events:
         ev_data = ev.get("data") or {}
@@ -72,47 +113,6 @@ def get_logs():
             "level": level,
             "message": msg
         })
-
-    # 2. Anomalies actives du détecteur (garantir la traçabilité des alertes)
-    seen_msgs = {l["message"] for l in formatted_logs}
-    for anom in getattr(supervisor.anomaly_detector, "_anomalies", []):
-        atype = anom.get("type", "ANOMALIE")
-        det = anom.get("details", {})
-        pid = det.get("pid")
-        name = det.get("name") or "processus"
-        reason = det.get("reason") or "Comportement anormal détecté"
-        raw_sev = str(anom.get("severity", "INFO")).upper()
-        level = "CRIT" if ("ELEV" in raw_sev or "CRIT" in raw_sev) else ("WARN" if ("MOY" in raw_sev or "WARN" in raw_sev) else "INFO")
-        msg = f"[{atype}] {name} (PID {pid}) : {reason}"
-        if msg not in seen_msgs:
-            formatted_logs.append({
-                "timestamp": _format_event_time(anom.get("timestamp", time.time())),
-                "level": level,
-                "message": msg
-            })
-            seen_msgs.add(msg)
-
-    # 3. Lecture complémentaire du fichier de log s'il existe
-    log_file = Path(__file__).resolve().parent.parent / "logs" / "processguard.log"
-    if log_file.exists():
-        try:
-            with open(log_file, "r", encoding="utf-8", errors="ignore") as f:
-                lines = f.readlines()[-limit:]
-                for line in lines:
-                    line_clean = line.strip()
-                    if line_clean and line_clean not in seen_msgs:
-                        lvl = "INFO"
-                        if "CRITICAL" in line_clean or "ERROR" in line_clean or "ELEV" in line_clean:
-                            lvl = "CRIT"
-                        elif "WARN" in line_clean:
-                            lvl = "WARN"
-                        formatted_logs.append({
-                            "timestamp": line_clean[:19] if len(line_clean) >= 19 else datetime.now().strftime("%H:%M:%S"),
-                            "level": lvl,
-                            "message": line_clean
-                        })
-        except Exception as e:
-            logger.debug(f"Impossible de lire le fichier de log : {e}")
 
     # Application du filtre de niveau
     if level_filter != "ALL":

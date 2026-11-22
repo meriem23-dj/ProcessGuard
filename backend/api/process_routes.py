@@ -11,6 +11,7 @@ from backend.monitoring.process_tree import build_tree
 from backend.services.dashboard_service import DashboardService
 from backend.services.supervisor_service import get_supervisor
 from backend.utils.logger import get_logger
+from backend.utils.process_naming import AUDIT_EVENT_TYPES, resolve_process_name
 
 logger = get_logger("ProcessRoutes")
 process_bp = Blueprint("process_bp", __name__)
@@ -71,52 +72,10 @@ def get_process_details(pid: int):
         return jsonify({"success": False, "error": f"Accès refusé pour le processus {pid}"}), 403
 
 
-def _resolve_friendly_name(pid: int, current_name: str = None) -> str:
-    """Résout un nom lisible pour le nœud d'arbre (évite 'python3' partout)."""
-    my_pid = os.getpid()
-    if pid == my_pid:
-        return "ProcessGuard"
-    try:
-        p = psutil.Process(pid)
-        cmdline = " ".join(p.cmdline()).lower()
-        if "app_tree_master" in cmdline:
-            return "tree_master (Master)"
-        if "task-2a" in cmdline:
-            return "Task-2A"
-        if "task-2b" in cmdline:
-            return "Task-2B"
-        if "worker-3" in cmdline:
-            return "Worker-3"
-        if "worker-2" in cmdline or "worker_pid" in cmdline:
-            return "Worker-2"
-        if "worker-1" in cmdline or ("worker" in cmdline and "-c" in cmdline):
-            return "Worker-1"
-        if "app_high_cpu" in cmdline:
-            return "app_high_cpu"
-        if "app_high_ram" in cmdline:
-            return "app_high_ram"
-        if "app_network_socket" in cmdline:
-            return "app_network"
-        if "app_heartbeat" in cmdline:
-            return "app_heartbeat"
-        if "app_zombie" in cmdline:
-            return "app_zombie"
-        if "app_orphan" in cmdline:
-            return "app_orphan"
-        if "app_suspicious" in cmdline:
-            return "app_suspicious"
-        p_name = p.name()
-        if p_name and p_name not in ("python", "python3", "python.exe"):
-            return p_name
-        return current_name or p_name or f"proc_{pid}"
-    except Exception:
-        return current_name or f"proc_{pid}"
-
-
 def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 4, max_level2: int = 3) -> dict:
     """
     Rend l'arbre SVG compact, lisible et pertinent pour la démonstration :
-    - Noms explicites pour chaque nœud (résolution cmdline).
+    - Noms explicites pour chaque nœud (résolution cmdline unifiée).
     - La racine (serveur ProcessGuard) est toujours bleue/sûre.
     - Les processus en alerte (app_high_ram, etc.) sont priorisés et mis en évidence.
     """
@@ -143,7 +102,7 @@ def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 
             or status == "zombie"
         )
         node["alert"] = is_alert
-        node["name"] = _resolve_friendly_name(pid, node.get("name"))
+        node["name"] = resolve_process_name(pid, fallback_name=node.get("name"), short=True)
 
     raw_children = node.get("children") or []
     if not raw_children:
@@ -163,7 +122,7 @@ def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 
             or c_status == "zombie"
         )
         c["alert"] = c_alert
-        c["name"] = _resolve_friendly_name(c_pid, c.get("name"))
+        c["name"] = resolve_process_name(c_pid, fallback_name=c.get("name"), short=True)
         tagged_children.append(c)
 
     def has_alert_descendant(item: dict) -> bool:
@@ -195,7 +154,7 @@ def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 
                 or "unknown" in gc_name
                 or gc_status == "zombie"
             )
-            gc["name"] = _resolve_friendly_name(gc_pid, gc.get("name"))
+            gc["name"] = resolve_process_name(gc_pid, fallback_name=gc.get("name"), short=True)
             gc["children"] = []
         gc_list.sort(key=lambda g: (100 if g.get("alert") else 0) + (g.get("cpu_percent") or 0), reverse=True)
         child["children"] = gc_list[:max_level2]
@@ -211,13 +170,11 @@ def get_process_tree():
     Racine = le serveur Flask ProcessGuard (os.getpid()), ses enfants réels.
     Aucune donnée statique ou fictive. Pas de scope PID 1 / systemd.
     """
-    # scope conservé pour compatibilité tests, mais l'arbre part toujours du serveur PG
     scope = request.args.get("scope", "supervised").lower()
     supervisor = get_supervisor()
     terminated = getattr(supervisor, "terminated_pids", set())
 
     # Exclure les types audit/info et exclure le PID du serveur des alertes
-    AUDIT_TYPES = {"SECURITY_AUDIT", "SYSTEM_AUDIT", "INFO", "AUDIT"}
     my_pid = os.getpid()
     anomaly_pids = {
         a.get("details", {}).get("pid")
@@ -225,7 +182,7 @@ def get_process_tree():
         if a.get("details", {}).get("pid")
         and a.get("details", {}).get("pid") not in terminated
         and a.get("details", {}).get("pid") != my_pid
-        and str(a.get("type", "")).upper() not in AUDIT_TYPES
+        and str(a.get("type", "")).upper() not in AUDIT_EVENT_TYPES
         and str(a.get("severity", "")).upper() != "INFO"
     }
 
@@ -266,12 +223,7 @@ def get_process_tree():
             if any(kw in cmd_line for kw in demo_keywords):
                 sub_tree = build_tree(pid)
                 if sub_tree:
-                    if "app_tree_master" in cmd_line:
-                        sub_tree["name"] = "tree_master"
-                    elif "app_high_cpu" in cmd_line:
-                        sub_tree["name"] = "high_cpu"
-                    elif "app_high_ram" in cmd_line:
-                        sub_tree["name"] = "high_ram"
+                    sub_tree["name"] = resolve_process_name(pid, proc=proc, short=True)
                     tree.setdefault("children", []).append(sub_tree)
                     _collect_pids(sub_tree)
         except Exception:
@@ -286,10 +238,12 @@ def get_process_tree():
 def stop_process(pid: int):
     """Envoie un signal d'arrêt gracieux (SIGTERM) au processus."""
     supervisor = get_supervisor()
+    proc_name = resolve_process_name(pid)
     try:
         if psutil.pid_exists(pid):
             try:
                 proc = psutil.Process(pid)
+                proc_name = resolve_process_name(pid, proc=proc)
                 proc.terminate()
                 logger.info(f"Signal SIGTERM transmis avec succès au PID {pid}")
             except psutil.AccessDenied:
@@ -300,7 +254,16 @@ def stop_process(pid: int):
         logger.debug(f"psutil check exception pour PID {pid}: {e}")
 
     supervisor.terminate_process(pid, force=False)
-    logger.info(f"Processus PID {pid} arrêté gracieusement.")
+    supervisor.events.publish(
+        "PROCESS_STOPPED",
+        {
+            "pid": pid,
+            "name": proc_name,
+            "reason": f"Signal SIGTERM (Arrêt gracieux) transmis par l'administrateur",
+            "severity": "INFO"
+        }
+    )
+    logger.info(f"Processus PID {pid} ({proc_name}) arrêté gracieusement.")
     return jsonify({"success": True, "message": f"Signal SIGTERM envoyé au PID {pid} avec succès."})
 
 
@@ -315,10 +278,12 @@ def restart_process(pid: int):
 def kill_process(pid: int):
     """Envoie un signal d'arrêt forcé immédiat (SIGKILL) au processus."""
     supervisor = get_supervisor()
+    proc_name = resolve_process_name(pid)
     try:
         if psutil.pid_exists(pid):
             try:
                 proc = psutil.Process(pid)
+                proc_name = resolve_process_name(pid, proc=proc)
                 proc.kill()
                 logger.warning(f"Signal SIGKILL forcé transmis au PID {pid}")
             except psutil.AccessDenied:
@@ -329,7 +294,16 @@ def kill_process(pid: int):
         logger.debug(f"psutil check exception pour PID {pid}: {e}")
 
     supervisor.terminate_process(pid, force=True)
-    logger.info(f"Processus PID {pid} neutralisé et marqué comme terminé.")
+    supervisor.events.publish(
+        "PROCESS_KILLED",
+        {
+            "pid": pid,
+            "name": proc_name,
+            "reason": f"Signal SIGKILL (Arrêt forcé immédiat) appliqué par l'administrateur",
+            "severity": "CRITICAL"
+        }
+    )
+    logger.info(f"Processus PID {pid} ({proc_name}) neutralisé et marqué comme terminé.")
     return jsonify({"success": True, "message": f"Processus PID {pid} neutralisé avec succès (SIGKILL)."})
 
 
@@ -337,10 +311,12 @@ def kill_process(pid: int):
 def suspend_process(pid: int):
     """Envoie un signal de gel / suspension (SIGSTOP) au processus."""
     supervisor = get_supervisor()
+    proc_name = resolve_process_name(pid)
     try:
         if psutil.pid_exists(pid):
             try:
                 proc = psutil.Process(pid)
+                proc_name = resolve_process_name(pid, proc=proc)
                 proc.suspend()
                 logger.info(f"Signal SIGSTOP transmis avec succès au PID {pid}")
             except psutil.AccessDenied:
@@ -351,7 +327,16 @@ def suspend_process(pid: int):
         logger.debug(f"psutil check exception pour PID {pid}: {e}")
 
     supervisor.suspend_process(pid)
-    logger.info(f"Processus PID {pid} suspendu (SIGSTOP).")
+    supervisor.events.publish(
+        "PROCESS_SUSPENDED",
+        {
+            "pid": pid,
+            "name": proc_name,
+            "reason": f"Signal SIGSTOP (Suspension / Gel temporaire) appliqué par l'administrateur",
+            "severity": "WARNING"
+        }
+    )
+    logger.info(f"Processus PID {pid} ({proc_name}) suspendu (SIGSTOP).")
     return jsonify({"success": True, "message": f"Processus PID {pid} suspendu avec succès (SIGSTOP)."})
 
 
@@ -359,10 +344,12 @@ def suspend_process(pid: int):
 def resume_process(pid: int):
     """Envoie un signal de reprise d'exécution (SIGCONT) au processus suspendu."""
     supervisor = get_supervisor()
+    proc_name = resolve_process_name(pid)
     try:
         if psutil.pid_exists(pid):
             try:
                 proc = psutil.Process(pid)
+                proc_name = resolve_process_name(pid, proc=proc)
                 proc.resume()
                 logger.info(f"Signal SIGCONT transmis avec succès au PID {pid}")
             except psutil.AccessDenied:
@@ -373,7 +360,16 @@ def resume_process(pid: int):
         logger.debug(f"psutil check exception pour PID {pid}: {e}")
 
     supervisor.resume_process(pid)
-    logger.info(f"Processus PID {pid} réactivé (SIGCONT).")
+    supervisor.events.publish(
+        "PROCESS_RESUMED",
+        {
+            "pid": pid,
+            "name": proc_name,
+            "reason": f"Signal SIGCONT (Reprise d'exécution) transmis par l'administrateur",
+            "severity": "INFO"
+        }
+    )
+    logger.info(f"Processus PID {pid} ({proc_name}) réactivé (SIGCONT).")
     return jsonify({"success": True, "message": f"Processus PID {pid} réactivé avec succès (SIGCONT)."})
 
 

@@ -16,10 +16,10 @@ ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from backend.monitoring import resource_monitor
 from backend.services.supervisor_service import get_supervisor
 from backend.utils.constants import EventSeverity
 from backend.utils.logger import get_logger
+from backend.utils.process_naming import AUDIT_EVENT_TYPES, resolve_process_name
 
 logger = get_logger("DashboardService")
 
@@ -29,9 +29,6 @@ class DashboardService:
 
     # Cache CPU : {pid -> psutil.Process} pour mesures delta correctes
     _cpu_cache: Dict[int, psutil.Process] = {}
-
-    # Types d'anomalies qui ne sont PAS de vraies alertes de sécurité
-    _AUDIT_TYPES = {"SECURITY_AUDIT", "SYSTEM_AUDIT", "INFO", "AUDIT"}
 
     def __init__(self):
         self.supervisor = get_supervisor()
@@ -44,7 +41,7 @@ class DashboardService:
         severity = str(anomaly.get("severity", "")).upper()
         pid = anomaly.get("details", {}).get("pid") or anomaly.get("pid")
         # Exclure les audits et les anomalies du serveur ProcessGuard lui-même
-        if atype in self._AUDIT_TYPES or severity == "INFO":
+        if atype in AUDIT_EVENT_TYPES or severity == "INFO":
             return False
         if pid == os.getpid():
             return False
@@ -69,21 +66,8 @@ class DashboardService:
             and a.get("pid") not in terminated
         ]
 
-        # Mesure CPU : si un processus supervisé (ex: app_high_cpu) génère une charge intense,
-        # la KPI reflète fidèlement cette charge plutôt que de la noyer dans la moyenne multi-cœurs.
-        max_proc_cpu = 0.0
-        for p in list(self._cpu_cache.values()):
-            try:
-                cp = p.cpu_percent(interval=None) or 0.0
-                if cp > max_proc_cpu:
-                    max_proc_cpu = cp
-            except Exception:
-                pass
-
-        effective_cpu = max(cpu_pct, round(min(max_proc_cpu, 98.5), 1))
-
         return {
-            "cpu_percent": effective_cpu,
+            "cpu_percent": round(cpu_pct, 1),
             "ram_used_gb": round(mem.used / (1024 ** 3), 1),
             "ram_total_gb": round(mem.total / (1024 ** 3), 1),
             "ram_percent": round(mem.percent, 1),
@@ -119,63 +103,6 @@ class DashboardService:
         seen_pids: set = set()
 
         # ----------------------------------------------------------------
-        # Noms lisibles : résoudre le nom réel depuis cmdline
-        # ----------------------------------------------------------------
-        def _get_display_name(p: psutil.Process, pid: int) -> str:
-            """Retourne un nom humain lisible en inspectant la cmdline."""
-            if pid == my_pid:
-                return "ProcessGuard (Serveur)"
-            try:
-                cmdline = " ".join(p.cmdline())
-            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-                cmdline = ""
-            cmdl = cmdline.lower()
-
-            # Processus de démo connus
-            if "app_high_cpu" in cmdl:
-                return "app_high_cpu (CPU Burner)"
-            if "app_high_ram" in cmdl:
-                return "app_high_ram (550 Mo)"
-            if "app_tree_master" in cmdl:
-                return "tree_master (Master)"
-            if "app_network_socket" in cmdl:
-                return "app_network (TCP 9999)"
-            if "app_heartbeat" in cmdl:
-                return "app_heartbeat"
-            if "app_zombie_creator" in cmdl:
-                return "app_zombie (Zombie)"
-            if "app_orphan_creator" in cmdl:
-                return "app_orphan (Orphelin)"
-            if "app_suspicious_path" in cmdl:
-                return "app_suspicious (/tmp)"
-            if "app_unauthorized" in cmdl:
-                return "app_unauthorized"
-            if "run_presentation" in cmdl:
-                return "run_presentation (Orchest.)"
-
-            # Worker/Task générés par app_tree_master
-            if "task-2a" in cmdl:
-                return "Task-2A"
-            if "task-2b" in cmdl:
-                return "Task-2B"
-            if "worker-3" in cmdl:
-                return "Worker-3"
-            if "worker-2" in cmdl or "worker_pid" in cmdl:
-                return "Worker-2"
-            if "worker-1" in cmdl or ("worker" in cmdl and "-c" in cmdl):
-                return "Worker-1"
-
-            # Processus de test flask / gunicorn
-            if "flask" in cmdl or "gunicorn" in cmdl:
-                return "ProcessGuard (Flask)"
-
-            # Fallback au nom natif du processus
-            try:
-                return p.name() or f"proc_{pid}"
-            except Exception:
-                return f"proc_{pid}"
-
-        # ----------------------------------------------------------------
         # Mesure CPU delta correcte (cache de Process entre les appels)
         # ----------------------------------------------------------------
         def _get_cpu(p: psutil.Process, pid: int) -> float:
@@ -199,14 +126,12 @@ class DashboardService:
                 if pid in terminated or pid in seen_pids or pid == 0:
                     return None
                 seen_pids.add(pid)
-                name = _get_display_name(p, pid)
+                name = resolve_process_name(pid, proc=p)
                 ppid = p.ppid()
                 proc_status = p.status()
                 mem_mb = round(p.memory_info().rss / (1024 * 1024), 1)
                 mem_str = f"{mem_mb} MB" if mem_mb < 1000 else f"{round(mem_mb / 1024, 1)} GB"
                 cpu = _get_cpu(p, pid)
-
-                name_lower = name.lower()
 
                 # Détection dynamique et temps réel des anomalies comportementales
                 # (jamais pour le serveur ProcessGuard lui-même)
@@ -319,24 +244,8 @@ class DashboardService:
                     continue
                 cmd_line = " ".join(pinfo.get('cmdline') or []).lower()
                 if any(kw in cmd_line for kw in demo_keywords):
-                    friendly_name = None
-                    if "app_high_cpu" in cmd_line:
-                        friendly_name = "app_high_cpu (CPU Burner)"
-                    elif "app_high_ram" in cmd_line:
-                        friendly_name = "app_high_ram (550 MB)"
-                    elif "app_tree_master" in cmd_line:
-                        friendly_name = "app_tree_master (Master)"
-                    elif "app_network_socket" in cmd_line:
-                        friendly_name = "app_network (TCP 9999)"
-                    elif "app_heartbeat" in cmd_line:
-                        friendly_name = "app_heartbeat"
-                    elif "app_zombie" in cmd_line:
-                        friendly_name = "app_zombie"
-
                     d = _proc_to_dict(proc)
                     if d:
-                        if friendly_name:
-                            d["name"] = friendly_name
                         results.append(d)
 
                     # Ajouter également les sous-enfants du processus de test (ex: les workers)

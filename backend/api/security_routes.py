@@ -7,6 +7,7 @@ from flask import Blueprint, jsonify, request
 
 from backend.services.supervisor_service import get_supervisor
 from backend.utils.logger import get_logger
+from backend.utils.process_naming import resolve_process_name
 
 logger = get_logger("SecurityRoutes")
 security_bp = Blueprint("security_bp", __name__)
@@ -33,23 +34,35 @@ def isolate_process():
         return jsonify({"success": False, "error": "Paramètre 'pid' requis"}), 400
 
     supervisor = get_supervisor()
-    logger.warning(f"Action de confinement de sécurité déclenchée pour le PID {pid}")
+    proc_name = resolve_process_name(pid)
+    logger.warning(f"Action de confinement de sécurité déclenchée pour le PID {pid} ({proc_name})")
     
     # 1. Gel immédiat de l'exécution (SIGSTOP)
     supervisor.incident_manager.suspend_process(pid)
+    supervisor.suspend_process(pid)
 
     # 2. Déclenchement de la procédure officielle de réponse à incident (IncidentManager)
     report = supervisor.incident_manager.handle({
         "type": "NOT_WHITELISTED",
         "severity": "elevee",
         "pid": pid,
-        "id": f"proc_{pid}",
+        "id": proc_name,
         "action": "freeze_sigstop"
     })
 
+    supervisor.events.publish(
+        "PROCESS_ISOLATED",
+        {
+            "pid": pid,
+            "name": proc_name,
+            "reason": f"Confinement de sécurité appliqué au PID {pid} (Signal SIGSTOP)",
+            "severity": "CRITICAL"
+        }
+    )
+
     return jsonify({
         "success": True,
-        "message": f"Processus PID {pid} placé sous confinement et gelé avec succès (SIGSTOP).",
+        "message": f"Processus PID {pid} ({proc_name}) placé sous confinement et gelé avec succès (SIGSTOP).",
         "report": report
     })
 
