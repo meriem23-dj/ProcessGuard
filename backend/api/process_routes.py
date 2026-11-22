@@ -71,13 +71,54 @@ def get_process_details(pid: int):
         return jsonify({"success": False, "error": f"Accès refusé pour le processus {pid}"}), 403
 
 
+def _resolve_friendly_name(pid: int, current_name: str = None) -> str:
+    """Résout un nom lisible pour le nœud d'arbre (évite 'python3' partout)."""
+    my_pid = os.getpid()
+    if pid == my_pid:
+        return "ProcessGuard"
+    try:
+        p = psutil.Process(pid)
+        cmdline = " ".join(p.cmdline()).lower()
+        if "app_tree_master" in cmdline:
+            return "tree_master (Master)"
+        if "worker-1" in cmdline or ("-c" in cmdline and "worker-1" in cmdline):
+            return "Worker-1"
+        if "task-2a" in cmdline:
+            return "Task-2A"
+        if "task-2b" in cmdline:
+            return "Task-2B"
+        if "worker-2" in cmdline or "worker_pid" in cmdline:
+            return "Worker-2"
+        if "worker-3" in cmdline:
+            return "Worker-3"
+        if "app_high_cpu" in cmdline:
+            return "app_high_cpu"
+        if "app_high_ram" in cmdline:
+            return "app_high_ram"
+        if "app_network_socket" in cmdline:
+            return "app_network"
+        if "app_heartbeat" in cmdline:
+            return "app_heartbeat"
+        if "app_zombie" in cmdline:
+            return "app_zombie"
+        if "app_orphan" in cmdline:
+            return "app_orphan"
+        if "app_suspicious" in cmdline:
+            return "app_suspicious"
+        p_name = p.name()
+        if p_name and p_name not in ("python", "python3", "python.exe"):
+            return p_name
+        return current_name or p_name or f"proc_{pid}"
+    except Exception:
+        return current_name or f"proc_{pid}"
+
+
 def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 4, max_level2: int = 3) -> dict:
     """
-    Émonde et taggue l'arborescence pour un affichage lisible et ergonomique dans le dashboard.
-    - Évite l'entassement des 80+ processus sous PID 1 sous Linux.
-    - Préserve systématiquement les branches suspectes ou anormales.
-    - Seuls les vrais suspects/anomalies ou zombies sont taggués en alerte (pink).
-    - Les processus système normaux (systemd, code, apache2, lightdm, Xorg...) restent bleus (safe).
+    Rend l'arbre SVG compact, lisible et pertinent pour la démonstration :
+    - Noms explicites pour chaque nœud (résolution cmdline).
+    - La racine (serveur ProcessGuard) est toujours bleue/sûre.
+    - Les processus en alerte (app_high_ram, etc.) sont priorisés et mis en évidence.
     """
     if not node:
         return node
@@ -85,17 +126,24 @@ def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 
     if anomaly_pids is None:
         anomaly_pids = set()
 
-    # Déterminer si ce nœud est en alerte
-    name = str(node.get("name") or "").lower()
-    status = str(node.get("status") or "").lower()
     pid = node.get("pid")
-    is_alert = bool(
-        node.get("alert")
-        or pid in anomaly_pids
-        or "unknown" in name
-        or status == "zombie"
-    )
-    node["alert"] = is_alert
+    my_pid = os.getpid()
+
+    # La racine ProcessGuard ne doit jamais être en alerte
+    if pid == my_pid:
+        node["name"] = "ProcessGuard"
+        node["alert"] = False
+    else:
+        name = str(node.get("name") or "").lower()
+        status = str(node.get("status") or "").lower()
+        is_alert = bool(
+            node.get("alert")
+            or pid in anomaly_pids
+            or "unknown" in name
+            or status == "zombie"
+        )
+        node["alert"] = is_alert
+        node["name"] = _resolve_friendly_name(pid, node.get("name"))
 
     raw_children = node.get("children") or []
     if not raw_children:
@@ -115,6 +163,7 @@ def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 
             or c_status == "zombie"
         )
         c["alert"] = c_alert
+        c["name"] = _resolve_friendly_name(c_pid, c.get("name"))
         tagged_children.append(c)
 
     def has_alert_descendant(item: dict) -> bool:
@@ -146,6 +195,7 @@ def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 
                 or "unknown" in gc_name
                 or gc_status == "zombie"
             )
+            gc["name"] = _resolve_friendly_name(gc_pid, gc.get("name"))
             gc["children"] = []
         gc_list.sort(key=lambda g: (100 if g.get("alert") else 0) + (g.get("cpu_percent") or 0), reverse=True)
         child["children"] = gc_list[:max_level2]
@@ -166,27 +216,33 @@ def get_process_tree():
     supervisor = get_supervisor()
     terminated = getattr(supervisor, "terminated_pids", set())
 
+    # Exclure les types audit/info et exclure le PID du serveur des alertes
+    AUDIT_TYPES = {"SECURITY_AUDIT", "SYSTEM_AUDIT", "INFO", "AUDIT"}
+    my_pid = os.getpid()
     anomaly_pids = {
         a.get("details", {}).get("pid")
         for a in getattr(supervisor.anomaly_detector, "_anomalies", [])
-        if a.get("details", {}).get("pid") and a.get("details", {}).get("pid") not in terminated
+        if a.get("details", {}).get("pid")
+        and a.get("details", {}).get("pid") not in terminated
+        and a.get("details", {}).get("pid") != my_pid
+        and str(a.get("type", "")).upper() not in AUDIT_TYPES
+        and str(a.get("severity", "")).upper() != "INFO"
     }
 
     # Toujours partir du processus Python qui fait tourner ProcessGuard (réel, contrôlé)
-    my_pid = os.getpid()
     tree = build_tree(my_pid)
     if not tree:
         try:
             curr_p = psutil.Process(my_pid)
             tree = {
                 "pid": curr_p.pid,
-                "name": curr_p.name(),
+                "name": "ProcessGuard",
                 "ppid": curr_p.ppid(),
                 "alert": False,
                 "children": []
             }
         except Exception:
-            tree = {"pid": my_pid, "name": "processguard", "ppid": 0, "alert": False, "children": []}
+            tree = {"pid": my_pid, "name": "ProcessGuard", "ppid": 0, "alert": False, "children": []}
 
     # Recherche des processus de test (app_tree_master, etc.) à rattacher sous la racine
     existing_pids = set()

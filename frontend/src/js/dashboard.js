@@ -271,27 +271,33 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!procTableBody || !processes || processes.length === 0) return;
 
     procTableBody.innerHTML = processes.slice(0, 5).map(p => {
-      const isSafe = p.status === 'safe' || p.status === 'running';
+      const isServer = (p.name && p.name.includes('ProcessGuard')) || p.is_server;
+      const isSafe = isServer || p.status === 'safe' || p.status === 'running';
       const cpu = Number(p.cpu || p.cpu_percent || 0);
       const cpuFillWidth = Math.min(100, Math.max(5, cpu * 4));
-      const statusLabel = isSafe ? 'Sécurisé' : 'Suspect (D01)';
+      const statusLabel = isServer ? 'Sécurisé' : (isSafe ? 'Sécurisé' : (p.status_label || 'Suspect (D01)'));
       const statusClass = isSafe ? 'status-safe' : 'status-alert';
       const ramStr = p.ram || (p.memory_mb ? `${p.memory_mb} MB` : '32 MB');
 
-      const actionBtns = isSafe
-        ? `
+      let actionBtns = '';
+      if (isServer) {
+        actionBtns = `<span style="color:#0ea5e9;font-size:0.75rem;font-weight:600;padding:0.2rem 0.5rem;background:rgba(14,165,233,0.1);border-radius:4px;">Moteur Actif</span>`;
+      } else if (isSafe) {
+        actionBtns = `
           <div class="action-btn-group">
             <button class="btn-action-sm stop" title="Envoyer SIGTERM (Arrêt gracieux)" onclick="window.stopProcess(${p.pid})">Arrêter</button>
             <button class="btn-action-sm suspend" title="Envoyer SIGSTOP (Suspendre)" onclick="window.suspendProcess(${p.pid})">Suspendre</button>
             <button class="btn-action-sm kill" title="Envoyer SIGKILL (Arrêt forcé)" onclick="window.killProcess(${p.pid})">Tuer</button>
           </div>
-        `
-        : `
+        `;
+      } else {
+        actionBtns = `
           <div class="action-btn-group">
             <button class="btn-action-sm isolate" title="Confinement de sécurité immédiat" onclick="window.isolateProcess(${p.pid})">Isoler</button>
             <button class="btn-action-sm kill" title="Envoyer SIGKILL (Arrêt forcé)" onclick="window.killProcess(${p.pid})">Tuer</button>
           </div>
         `;
+      }
 
       return `
         <tr>
@@ -322,17 +328,20 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderAllProcessesTable(processes) {
     if (!allProcTableBody || !processes) return;
     allProcTableBody.innerHTML = processes.map(p => {
+      const isServer = (p.name && p.name.includes('ProcessGuard')) || p.is_server;
       const isSuspended = p.status === 'suspended';
-      const isSafe = !isSuspended && (p.status === 'safe' || p.status === 'running' || p.status === 'sleeping' || p.status === 'idle');
+      const isSafe = isServer || (!isSuspended && (p.status === 'safe' || p.status === 'running' || p.status === 'sleeping' || p.status === 'idle'));
       const cpu = Number(p.cpu || p.cpu_percent || 0);
       const cpuFillWidth = Math.min(100, Math.max(5, cpu * 4));
-      const statusLabel = isSuspended ? 'Suspendu' : (isSafe ? 'Sécurisé' : 'Suspect');
+      const statusLabel = isServer ? 'Sécurisé' : (isSuspended ? 'Suspendu' : (isSafe ? 'Sécurisé' : (p.status_label || 'Suspect')));
       const statusClass = isSuspended ? 'status-safe' : (isSafe ? 'status-safe' : 'status-alert');
       const ramStr = p.ram || (p.memory_mb ? `${p.memory_mb} MB` : '32 MB');
       const ppidVal = (p.ppid !== undefined && p.ppid !== null) ? p.ppid : (p.pid === 1 ? 0 : 1);
 
       let actionBtns = '';
-      if (isSuspended) {
+      if (isServer) {
+        actionBtns = `<span style="color:#0ea5e9;font-size:0.75rem;font-weight:600;padding:0.2rem 0.5rem;background:rgba(14,165,233,0.1);border-radius:4px;">Moteur Actif</span>`;
+      } else if (isSuspended) {
         actionBtns = `
           <div class="action-btn-group">
             <button class="btn-action-sm resume" title="Envoyer SIGCONT (Reprendre)" onclick="window.resumeProcess(${p.pid})">Reprendre</button>
@@ -620,26 +629,60 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      securityAlertsGrid.innerHTML = alerts.map(a => {
+      // Filtrer les audits/INFO avant l'affichage (ne sont pas de vraies menaces)
+      const AUDIT_TYPES = ['SECURITY_AUDIT', 'SYSTEM_AUDIT', 'INFO', 'AUDIT'];
+      const realAlerts = alerts.filter(a => {
+        const atype = (a.type || '').toUpperCase();
+        const sev = (a.severity || '').toUpperCase();
+        return !AUDIT_TYPES.includes(atype) && sev !== 'INFO';
+      });
+
+      // Si après filtrage il n'y a pas de vraies alertes → afficher "Sécurisé"
+      if (realAlerts.length === 0) {
+        // Chercher s'il y a un audit actif à afficher en vert
+        const auditAlert = alerts.find(a => AUDIT_TYPES.includes((a.type || '').toUpperCase()));
+        securityAlertsGrid.innerHTML = `
+          <div class="sec-alert-card" style="border-left: 4px solid #10b981; grid-column: 1 / -1;">
+            <div class="sec-alert-title">
+              <span>🛡️ Intégrité Système &amp; Sécurité</span>
+              <span class="status-safe">Sécurisé</span>
+            </div>
+            <div class="sec-alert-desc">
+              Tous les processus supervisés respectent les politiques de sécurité.
+              ${auditAlert ? '<br><small style="color:#10b981">✓ Audit continu actif — Surveillance des privilèges et ressources</small>' : ''}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      securityAlertsGrid.innerHTML = realAlerts.map(a => {
         const sev = (a.severity || 'INFO').toUpperCase();
         const isCrit = sev === 'ELEVEE' || sev === 'CRIT' || sev === 'CRITICAL';
-        const badgeClass = isCrit ? 'status-alert' : 'status-safe';
-        const cardStyle = isCrit ? 'border-left: 4px solid #f43f5e;' : 'border-left: 4px solid #f59e0b;';
+        const isWarn = sev === 'MOYENNE' || sev === 'WARNING' || sev === 'WARN';
+        const badgeClass = isCrit ? 'status-alert' : 'status-warn';
+        const badgeLabel = isCrit ? 'Critique' : 'Attention';
+        const cardBorderColor = isCrit ? '#f43f5e' : '#f59e0b';
+        const cardStyle = `border-left: 4px solid ${cardBorderColor};`;
         const type = a.type || 'ANOMALIE';
         const pid = a.details?.pid || a.pid || '';
         const name = a.details?.name || a.name || 'processus';
         const reason = a.details?.reason || a.reason || 'Dépassement de seuil ou comportement suspect';
 
-        const actionBtn = isCrit
-          ? `<button class="btn-action-sm isolate" style="margin-top:0.5rem;" onclick="window.isolateProcess(${pid})">Isoler (SIGSTOP)</button>
-             <button class="btn-action-sm kill" style="margin-top:0.5rem;" onclick="window.killProcess(${pid})">Tuer (SIGKILL)</button>`
-          : `<button class="btn-action-sm stop" style="margin-top:0.5rem;" onclick="window.stopProcess(${pid})">Arrêter</button>`;
+        // Boutons uniquement pour les vraies menaces (pas pour les audits filtrés)
+        let actionBtn = '';
+        if (isCrit) {
+          actionBtn = `<button class="btn-action-sm isolate" style="margin-top:0.5rem;" onclick="window.isolateProcess(${pid})">Isoler (SIGSTOP)</button>
+                       <button class="btn-action-sm kill" style="margin-top:0.5rem;" onclick="window.killProcess(${pid})">Tuer (SIGKILL)</button>`;
+        } else if (isWarn && pid) {
+          actionBtn = `<button class="btn-action-sm stop" style="margin-top:0.5rem;" onclick="window.stopProcess(${pid})">Arrêter</button>`;
+        }
 
         return `
           <div class="sec-alert-card" style="${cardStyle}">
             <div class="sec-alert-title">
               <span>[${escapeHtml(type)}] ${escapeHtml(name)} ${pid ? '(PID ' + pid + ')' : ''}</span>
-              <span class="${badgeClass}">${isCrit ? 'Critique' : 'Attention'}</span>
+              <span class="${badgeClass}">${badgeLabel}</span>
             </div>
             <div class="sec-alert-desc">
               ${escapeHtml(reason)}

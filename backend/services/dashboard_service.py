@@ -27,8 +27,28 @@ logger = get_logger("DashboardService")
 class DashboardService:
     """Service d'agrégation temps réel pour le Dashboard frontend."""
 
+    # Cache CPU : {pid -> psutil.Process} pour mesures delta correctes
+    _cpu_cache: Dict[int, psutil.Process] = {}
+
+    # Types d'anomalies qui ne sont PAS de vraies alertes de sécurité
+    _AUDIT_TYPES = {"SECURITY_AUDIT", "SYSTEM_AUDIT", "INFO", "AUDIT"}
+
     def __init__(self):
         self.supervisor = get_supervisor()
+        # Premier appel CPU global (amorçage du compteur)
+        psutil.cpu_percent(interval=None)
+
+    def _is_real_alert(self, anomaly: dict) -> bool:
+        """Retourne True seulement si c'est une vraie menace (pas un audit/info)."""
+        atype = str(anomaly.get("type", "")).upper()
+        severity = str(anomaly.get("severity", "")).upper()
+        pid = anomaly.get("details", {}).get("pid") or anomaly.get("pid")
+        # Exclure les audits et les anomalies du serveur ProcessGuard lui-même
+        if atype in self._AUDIT_TYPES or severity == "INFO":
+            return False
+        if pid == os.getpid():
+            return False
+        return True
 
     def get_system_metrics(self) -> Dict[str, Any]:
         """Collecte les métriques système globales (CPU, RAM, Processus)."""
@@ -41,10 +61,12 @@ class DashboardService:
         except Exception:
             total_procs = 248
 
+        terminated = getattr(self.supervisor, "terminated_pids", set())
         alerts = [
             a for a in getattr(self.supervisor.anomaly_detector, "_anomalies", [])
-            if a.get("details", {}).get("pid") not in getattr(self.supervisor, "terminated_pids", set())
-            and a.get("pid") not in getattr(self.supervisor, "terminated_pids", set())
+            if self._is_real_alert(a)
+            and a.get("details", {}).get("pid") not in terminated
+            and a.get("pid") not in terminated
         ]
 
         return {
@@ -68,15 +90,95 @@ class DashboardService:
         """
         terminated = getattr(self.supervisor, "terminated_pids", set())
         suspended = getattr(self.supervisor, "suspended_pids", set())
+
+        # Seules les VRAIES anomalies (pas les audits, pas le PID du serveur)
+        my_pid = os.getpid()
         anomaly_pids = {
             a.get("details", {}).get("pid")
             for a in getattr(self.supervisor.anomaly_detector, "_anomalies", [])
             if a.get("details", {}).get("pid")
             and a.get("details", {}).get("pid") not in terminated
+            and a.get("details", {}).get("pid") != my_pid
+            and self._is_real_alert(a)
         }
 
         results = []
         seen_pids: set = set()
+
+        # ----------------------------------------------------------------
+        # Noms lisibles : résoudre le nom réel depuis cmdline
+        # ----------------------------------------------------------------
+        def _get_display_name(p: psutil.Process, pid: int) -> str:
+            """Retourne un nom humain lisible en inspectant la cmdline."""
+            if pid == my_pid:
+                return "ProcessGuard (Serveur)"
+            try:
+                cmdline = " ".join(p.cmdline())
+            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                cmdline = ""
+            cmdl = cmdline.lower()
+
+            # Processus de démo connus
+            if "app_high_cpu" in cmdl:
+                return "app_high_cpu (CPU Burner)"
+            if "app_high_ram" in cmdl:
+                return "app_high_ram (550 Mo)"
+            if "app_tree_master" in cmdl:
+                return "tree_master (Master)"
+            if "app_network_socket" in cmdl:
+                return "app_network (TCP 9999)"
+            if "app_heartbeat" in cmdl:
+                return "app_heartbeat"
+            if "app_zombie_creator" in cmdl:
+                return "app_zombie (Zombie)"
+            if "app_orphan_creator" in cmdl:
+                return "app_orphan (Orphelin)"
+            if "app_suspicious_path" in cmdl:
+                return "app_suspicious (/tmp)"
+            if "app_unauthorized" in cmdl:
+                return "app_unauthorized"
+            if "run_presentation" in cmdl:
+                return "run_presentation (Orchest.)"
+
+            # Worker/Task générés par app_tree_master (python -c "...")
+            if "-c" in cmdl and "worker" in cmdl.lower():
+                if "worker-1" in cmdl or "worker_pid" not in cmdl:
+                    return "Worker-1"
+            if "-c" in cmdl and "task-2a" in cmdl.lower():
+                return "Task-2A"
+            if "-c" in cmdl and "task-2b" in cmdl.lower():
+                return "Task-2B"
+            if "-c" in cmdl and "worker" in cmdl.lower():
+                return "Worker-2"
+            if "-c" in cmdl and "worker-3" in cmdl.lower():
+                return "Worker-3"
+
+            # Processus de test flask / gunicorn
+            if "flask" in cmdl or "gunicorn" in cmdl:
+                return "ProcessGuard (Flask)"
+
+            # Fallback au nom natif du processus
+            try:
+                return p.name() or f"proc_{pid}"
+            except Exception:
+                return f"proc_{pid}"
+
+        # ----------------------------------------------------------------
+        # Mesure CPU delta correcte (cache de Process entre les appels)
+        # ----------------------------------------------------------------
+        def _get_cpu(p: psutil.Process, pid: int) -> float:
+            """Retourne le CPU% réel via cache entre deux appels."""
+            try:
+                cached = DashboardService._cpu_cache.get(pid)
+                if cached is None or cached.pid != pid:
+                    # Premier appel : on amorce et on retourne 0 (pas de delta disponible)
+                    DashboardService._cpu_cache[pid] = p
+                    p.cpu_percent(interval=None)  # amorçage
+                    return 0.0
+                else:
+                    return round(cached.cpu_percent(interval=None) or 0.0, 1)
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                return 0.0
 
         def _proc_to_dict(p: psutil.Process) -> dict | None:
             """Convertit un psutil.Process en dict dashboard."""
@@ -85,17 +187,18 @@ class DashboardService:
                 if pid in terminated or pid in seen_pids or pid == 0:
                     return None
                 seen_pids.add(pid)
-                name = p.name() or f"proc_{pid}"
+                name = _get_display_name(p, pid)
                 ppid = p.ppid()
                 proc_status = p.status()
                 mem_mb = round(p.memory_info().rss / (1024 * 1024), 1)
                 mem_str = f"{mem_mb} MB" if mem_mb < 1000 else f"{round(mem_mb / 1024, 1)} GB"
-                cpu = round(p.cpu_percent(interval=None) or 0.0, 1)
+                cpu = _get_cpu(p, pid)
 
                 name_lower = name.lower()
 
-                # Détection dynamique et temps réel des anomalies comportementales (BehaviorRules & Security)
-                if pid not in anomaly_pids:
+                # Détection dynamique et temps réel des anomalies comportementales
+                # (jamais pour le serveur ProcessGuard lui-même)
+                if pid not in anomaly_pids and pid != my_pid:
                     if cpu >= 85.0:
                         anomaly_pids.add(pid)
                         self.supervisor.anomaly_detector.report_anomaly(
@@ -118,10 +221,31 @@ class DashboardService:
                             severity=EventSeverity.ELEVEE
                         )
 
-                if pid in suspended:
+                # Le serveur ProcessGuard lui-même est toujours "Sécurisé"
+                if pid == my_pid:
+                    status_val, status_lbl = "safe", "Sécurisé"
+                elif pid in suspended:
                     status_val, status_lbl = "suspended", "Suspendu (SIGSTOP)"
-                elif (pid in anomaly_pids or "unknown" in name_lower or proc_status == "zombie"):
-                    status_val, status_lbl = "alert", "Suspect (D01)"
+                elif proc_status == "zombie":
+                    status_val, status_lbl = "alert", "Zombie (D03)"
+                elif pid in anomaly_pids:
+                    # Choisir le label selon le type d'anomalie
+                    anom_types = {
+                        a.get("type", "").upper()
+                        for a in getattr(self.supervisor.anomaly_detector, "_anomalies", [])
+                        if a.get("details", {}).get("pid") == pid
+                    }
+                    if "NOT_WHITELISTED" in anom_types or "SUSPICIOUS_PATH" in anom_types:
+                        status_lbl = "Suspect (D01)"
+                    elif "HIGH_MEMORY" in anom_types:
+                        status_lbl = "Surcharge RAM (D05)"
+                    elif "HIGH_CPU" in anom_types:
+                        status_lbl = "Surcharge CPU (D05)"
+                    elif "ZOMBIE_PROCESS" in anom_types:
+                        status_lbl = "Zombie (D03)"
+                    else:
+                        status_lbl = "Suspect"
+                    status_val = "alert"
                 else:
                     status_val, status_lbl = "safe", "Sécurisé"
 
@@ -249,7 +373,8 @@ class DashboardService:
 
         crit_count = sum(
             1 for a in getattr(self.supervisor.anomaly_detector, "_anomalies", [])
-            if str(a.get("severity", "")).upper() in ("ELEVEE", "CRIT", "CRITICAL")
+            if self._is_real_alert(a)
+            and str(a.get("severity", "")).upper() in ("ELEVEE", "CRIT", "CRITICAL")
             and a.get("details", {}).get("pid") not in getattr(self.supervisor, "terminated_pids", set())
         )
 
