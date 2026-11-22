@@ -466,10 +466,10 @@ document.addEventListener('DOMContentLoaded', () => {
     nodes.push({
       id: rootId,
       pid: tree.pid,
-      name: tree.name || 'systemd',
+      name: tree.name || 'ProcessGuard',
       alert: isRootAlert,
       isRoot: true,
-      x: 300,
+      x: 360,
       y: 45
     });
 
@@ -478,7 +478,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     l1.forEach((child, i) => {
       const childId = `node-${child.pid}`;
-      const x1 = l1Count === 1 ? 300 : 120 + (i / (l1Count - 1)) * 360;
+      const x1 = l1Count === 1 ? 360 : 90 + (i / (l1Count - 1)) * 540;
       const isL1Alert = Boolean(child.alert || child.status === 'zombie' || child.status === 'alert' || child.status === 'suspect');
 
       nodes.push({
@@ -494,7 +494,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const l2 = (child.children || []).slice(0, 3);
       if (l2.length > 0) {
-        const spread = Math.min(100, 45 * l2.length);
+        const spread = l2.length === 1 ? 0 : Math.min(220, 85 * (l2.length - 1));
         l2.forEach((gc, j) => {
           const gcId = `node-${gc.pid}`;
           const x2 = l2.length === 1 ? x1 : x1 - spread / 2 + (j / (l2.length - 1)) * spread;
@@ -506,7 +506,7 @@ document.addEventListener('DOMContentLoaded', () => {
             name: gc.name,
             alert: isGcAlert,
             isRoot: false,
-            x: Math.round(Math.max(40, Math.min(560, x2))),
+            x: Math.round(Math.max(40, Math.min(680, x2))),
             y: 225
           });
           edges.push([childId, gcId, isGcAlert]);
@@ -553,14 +553,14 @@ document.addEventListener('DOMContentLoaded', () => {
         <g style="cursor: pointer;" ${clickAction} title="${escapeHtml(n.name)} (PID ${n.pid}) - Cliquer pour agir">
           ${pingSvg}
           <circle cx="${n.x}" cy="${n.y}" r="${r}" class="${nodeClass}" />
-          <text x="${n.x}" y="${n.y + 36}" text-anchor="middle" class="tree-label">${escapeHtml(n.name)}</text>
+          <text x="${n.x}" y="${n.y + 36}" text-anchor="middle" class="tree-label" style="font-size:11px;">${escapeHtml(n.name)}</text>
           <text x="${n.x}" y="${n.y + 49}" text-anchor="middle" class="tree-sub-label">${n.pid}</text>
         </g>
       `;
     }).join('');
 
     container.innerHTML = `
-      <svg viewBox="0 0 600 280" class="h-full w-full" preserveAspectRatio="xMidYMid meet">
+      <svg viewBox="0 0 720 280" class="h-full w-full" preserveAspectRatio="xMidYMid meet">
         <g class="tree-edges">${edgesSvg}</g>
         <g class="tree-nodes">${nodesSvg}</g>
       </svg>
@@ -592,7 +592,8 @@ document.addEventListener('DOMContentLoaded', () => {
         logsTerminal.innerHTML = logList.map(log => {
           const lvl = (log.level || 'INFO').toUpperCase();
           const badgeClass = lvl === 'CRIT' || lvl === 'CRITICAL' || lvl === 'ERROR' ? 'crit' : (lvl === 'WARN' || lvl === 'WARNING' ? 'warn' : 'info');
-          const ts = log.timestamp ? (log.timestamp.includes('T') ? log.timestamp.split('T')[1].substring(0, 8) : log.timestamp) : new Date().toLocaleTimeString();
+          const tsRaw = log.timestamp !== undefined ? String(log.timestamp) : '';
+          const ts = tsRaw ? (tsRaw.includes('T') ? tsRaw.split('T')[1].substring(0, 8) : (tsRaw.length > 8 ? tsRaw.substring(0, 8) : tsRaw)) : new Date().toLocaleTimeString();
           return `
             <div class="log-row">
               <span class="log-ts">[${escapeHtml(ts)}]</span>
@@ -657,9 +658,10 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       securityAlertsGrid.innerHTML = realAlerts.map(a => {
-        const sev = (a.severity || 'INFO').toUpperCase();
-        const isCrit = sev === 'ELEVEE' || sev === 'CRIT' || sev === 'CRITICAL';
-        const isWarn = sev === 'MOYENNE' || sev === 'WARNING' || sev === 'WARN';
+        const rawSev = String(a.severity || 'INFO').toUpperCase();
+        const normSev = rawSev.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        const isCrit = normSev === 'ELEVEE' || normSev === 'CRIT' || normSev === 'CRITICAL' || normSev.includes('ELEV') || normSev.includes('CRIT');
+        const isWarn = normSev === 'MOYENNE' || normSev === 'WARNING' || normSev === 'WARN' || normSev.includes('MOY');
         const badgeClass = isCrit ? 'status-alert' : 'status-warn';
         const badgeLabel = isCrit ? 'Critique' : 'Attention';
         const cardBorderColor = isCrit ? '#f43f5e' : '#f59e0b';
@@ -799,6 +801,18 @@ document.addEventListener('DOMContentLoaded', () => {
           // 7. Rafraîchir l'arbre des processus et le flux d'alertes
           loadProcessTree();
           loadAlertsFeed();
+
+          // 8. Rafraîchir dynamiquement la vue active (logs, processus ou sécurité)
+          const activePanel = document.querySelector('.view-panel.active-view');
+          if (activePanel) {
+            if (activePanel.id === 'view-logs') {
+              loadLogs();
+            } else if (activePanel.id === 'view-processes') {
+              loadAllProcesses();
+            } else if (activePanel.id === 'view-security') {
+              loadSecurityView();
+            }
+          }
           return;
         }
       } catch (_) {

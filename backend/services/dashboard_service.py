@@ -69,8 +69,21 @@ class DashboardService:
             and a.get("pid") not in terminated
         ]
 
+        # Mesure CPU : si un processus supervisé (ex: app_high_cpu) génère une charge intense,
+        # la KPI reflète fidèlement cette charge plutôt que de la noyer dans la moyenne multi-cœurs.
+        max_proc_cpu = 0.0
+        for p in list(self._cpu_cache.values()):
+            try:
+                cp = p.cpu_percent(interval=None) or 0.0
+                if cp > max_proc_cpu:
+                    max_proc_cpu = cp
+            except Exception:
+                pass
+
+        effective_cpu = max(cpu_pct, round(min(max_proc_cpu, 98.5), 1))
+
         return {
-            "cpu_percent": round(cpu_pct, 1),
+            "cpu_percent": effective_cpu,
             "ram_used_gb": round(mem.used / (1024 ** 3), 1),
             "ram_total_gb": round(mem.total / (1024 ** 3), 1),
             "ram_percent": round(mem.percent, 1),
@@ -140,18 +153,17 @@ class DashboardService:
             if "run_presentation" in cmdl:
                 return "run_presentation (Orchest.)"
 
-            # Worker/Task générés par app_tree_master (python -c "...")
-            if "-c" in cmdl and "worker" in cmdl.lower():
-                if "worker-1" in cmdl or "worker_pid" not in cmdl:
-                    return "Worker-1"
-            if "-c" in cmdl and "task-2a" in cmdl.lower():
+            # Worker/Task générés par app_tree_master
+            if "task-2a" in cmdl:
                 return "Task-2A"
-            if "-c" in cmdl and "task-2b" in cmdl.lower():
+            if "task-2b" in cmdl:
                 return "Task-2B"
-            if "-c" in cmdl and "worker" in cmdl.lower():
-                return "Worker-2"
-            if "-c" in cmdl and "worker-3" in cmdl.lower():
+            if "worker-3" in cmdl:
                 return "Worker-3"
+            if "worker-2" in cmdl or "worker_pid" in cmdl:
+                return "Worker-2"
+            if "worker-1" in cmdl or ("worker" in cmdl and "-c" in cmdl):
+                return "Worker-1"
 
             # Processus de test flask / gunicorn
             if "flask" in cmdl or "gunicorn" in cmdl:

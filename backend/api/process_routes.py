@@ -81,16 +81,16 @@ def _resolve_friendly_name(pid: int, current_name: str = None) -> str:
         cmdline = " ".join(p.cmdline()).lower()
         if "app_tree_master" in cmdline:
             return "tree_master (Master)"
-        if "worker-1" in cmdline or ("-c" in cmdline and "worker-1" in cmdline):
-            return "Worker-1"
         if "task-2a" in cmdline:
             return "Task-2A"
         if "task-2b" in cmdline:
             return "Task-2B"
-        if "worker-2" in cmdline or "worker_pid" in cmdline:
-            return "Worker-2"
         if "worker-3" in cmdline:
             return "Worker-3"
+        if "worker-2" in cmdline or "worker_pid" in cmdline:
+            return "Worker-2"
+        if "worker-1" in cmdline or ("worker" in cmdline and "-c" in cmdline):
+            return "Worker-1"
         if "app_high_cpu" in cmdline:
             return "app_high_cpu"
         if "app_high_ram" in cmdline:
