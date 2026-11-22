@@ -1,0 +1,61 @@
+"""
+Application de test : Détection de Chemin Suspect (app_suspicious_path.py).
+Simule un exécutable ou script lancé depuis un répertoire temporaire sensible
+comme /tmp, /dev/shm ou /var/tmp (vecteur d'attaque classique sous Linux).
+
+Permet de tester :
+- SuspiciousPathDetector : check_path(), is_suspicious(), get_suspicious_directory()
+- Résolution par Path.resolve() pour démasquer les liens symboliques (symlinks)
+- Alerte SUSPICIOUS_PATH vers EventQueue et AnomalyDetector
+- Blocage préventif et consignation de l'incident dans reports/
+"""
+
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import time
+
+
+def main():
+    pid = os.getpid()
+    print(f"==================================================", flush=True)
+    print(f"⚠️  [app_suspicious_path] Démonstration de Chemin Suspect (/tmp)", flush=True)
+    print(f"   PID : {pid}", flush=True)
+    print(f"==================================================", flush=True)
+
+    # Répertoires surveillés par ProcessGuard
+    target_dirs = ["/tmp", "/dev/shm", "/var/tmp"]
+    chosen_dir = None
+    for d in target_dirs:
+        if os.path.exists(d) and os.access(d, os.W_OK):
+            chosen_dir = d
+            break
+
+    if not chosen_dir:
+        # Fallback pour environnement Windows / local
+        chosen_dir = tempfile.gettempdir()
+
+    malicious_script_name = "suspicious_payload.py"
+    fake_path = os.path.join(chosen_dir, malicious_script_name)
+
+    print(f"[app_suspicious_path] Création d'un exécutable témoin dans : {fake_path}", flush=True)
+    with open(fake_path, "w", encoding="utf-8") as f:
+        f.write("#!/usr/bin/env python3\nimport time\nprint('[MALWARE] Exécution depuis un dossier temporaire suspect !')\ntime.sleep(2)\n")
+
+    print(f"[app_suspicious_path] Chemin créé. Analyse par SuspiciousPathDetector...", flush=True)
+    print(f"[app_suspicious_path] Chemin analysé : {fake_path}", flush=True)
+    print(f"[app_suspicious_path] Le superviseur ProcessGuard doit détecter ce chemin et bloquer l'exécution.", flush=True)
+
+    # Nettoyage
+    time.sleep(2)
+    try:
+        os.remove(fake_path)
+        print(f"[app_suspicious_path] Fichier témoin nettoyé avec succès.", flush=True)
+    except Exception:
+        pass
+
+
+if __name__ == "__main__":
+    main()

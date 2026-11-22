@@ -1,0 +1,22 @@
+{
+  "incident_id": "INC-1795372950-1",
+  "type": "NOT_WHITELISTED",
+  "severity": "élevée",
+  "app_id": "unauthorized_worker",
+  "pid": 4192,
+  "timestamp": 1795372950.1850457,
+  "datetime": "2026-11-22T19:42:30.185049",
+  "alert_details": {
+    "type": "NOT_WHITELISTED",
+    "severity": "élevée",
+    "pid": 4192,
+    "app_id": "unauthorized_worker",
+    "reason": "Exécutable non répertorié dans la whitelist système"
+  },
+  "process_record": null,
+  "actions_taken": [
+    "sigstop_suspended",
+    "process_stopped_with_grace"
+  ],
+  "status": "HANDLED"
+}

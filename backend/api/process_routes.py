@@ -21,12 +21,14 @@ dashboard_service = DashboardService()
 def list_processes():
     """
     Retourne la liste des processus supervisés et actifs sur le système.
-    Supporte les filtres ?filter=safe|alert|all, ?limit=N et ?scope=test|system.
+    Supporte les filtres ?filter=safe|alert|all et ?limit=N.
+    Le scope est toujours 'supervised' (ProcessGuard + ses enfants réels).
     """
     filter_type = request.args.get("filter", "all").lower()
     limit = int(request.args.get("limit", 50))
-    scope = request.args.get("scope", "test").lower()
-    
+    # scope conservé pour compatibilité tests existants mais ignoré côté service
+    scope = request.args.get("scope", "supervised").lower()
+
     procs = dashboard_service.get_active_processes(limit=limit, scope=scope)
     if filter_type == "safe":
         procs = [p for p in procs if p["status"] == "safe"]
@@ -155,12 +157,12 @@ def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 
 @process_bp.route("/processes/tree", methods=["GET"])
 def get_process_tree():
     """
-    Retourne l'arborescence hiérarchique parent-enfant des VRAIS processus du système.
-    Aucune donnée statique ou fictive.
-    Supporte ?scope=test|system et ?root_pid=1.
+    Retourne l'arborescence hiérarchique parent-enfant des processus SUPERVISÉS.
+    Racine = le serveur Flask ProcessGuard (os.getpid()), ses enfants réels.
+    Aucune donnée statique ou fictive. Pas de scope PID 1 / systemd.
     """
-    scope = request.args.get("scope", "test").lower()
-    root_pid = int(request.args.get("root_pid", 1))
+    # scope conservé pour compatibilité tests, mais l'arbre part toujours du serveur PG
+    scope = request.args.get("scope", "supervised").lower()
     supervisor = get_supervisor()
     terminated = getattr(supervisor, "terminated_pids", set())
 
@@ -170,26 +172,56 @@ def get_process_tree():
         if a.get("details", {}).get("pid") and a.get("details", {}).get("pid") not in terminated
     }
 
-    # Construit l'arbre réel à partir des processus vivants du système d'exploitation
-    tree = build_tree(root_pid)
-    if tree is None:
-        # Si PID 1 non accessible (Windows), construire depuis le processus Python en cours
+    # Toujours partir du processus Python qui fait tourner ProcessGuard (réel, contrôlé)
+    my_pid = os.getpid()
+    tree = build_tree(my_pid)
+    if not tree:
         try:
-            tree = build_tree(os.getpid())
+            curr_p = psutil.Process(my_pid)
+            tree = {
+                "pid": curr_p.pid,
+                "name": curr_p.name(),
+                "ppid": curr_p.ppid(),
+                "alert": False,
+                "children": []
+            }
+        except Exception:
+            tree = {"pid": my_pid, "name": "processguard", "ppid": 0, "alert": False, "children": []}
+
+    # Recherche des processus de test (app_tree_master, etc.) à rattacher sous la racine
+    existing_pids = set()
+    def _collect_pids(node):
+        if not node:
+            return
+        existing_pids.add(node.get("pid"))
+        for c in node.get("children", []):
+            _collect_pids(c)
+
+    _collect_pids(tree)
+
+    demo_keywords = ["app_tree_master", "app_high_cpu", "app_high_ram", "app_network_socket", "demo_fork_children"]
+    for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
+        try:
+            pinfo = proc.info
+            pid = pinfo['pid']
+            if pid in existing_pids or pid in terminated or pid == 0 or pid == my_pid:
+                continue
+            cmd_line = " ".join(pinfo.get('cmdline') or []).lower()
+            if any(kw in cmd_line for kw in demo_keywords):
+                sub_tree = build_tree(pid)
+                if sub_tree:
+                    if "app_tree_master" in cmd_line:
+                        sub_tree["name"] = "tree_master"
+                    elif "app_high_cpu" in cmd_line:
+                        sub_tree["name"] = "high_cpu"
+                    elif "app_high_ram" in cmd_line:
+                        sub_tree["name"] = "high_ram"
+                    tree.setdefault("children", []).append(sub_tree)
+                    _collect_pids(sub_tree)
         except Exception:
             pass
 
-    if tree:
-        tree = _prune_and_tag_tree(tree, anomaly_pids=anomaly_pids, max_level1=4, max_level2=3)
-    else:
-        # Arbre minimal dérivé des métriques réelles de la machine
-        curr_p = psutil.Process(os.getpid())
-        tree = {
-            "pid": curr_p.pid,
-            "name": curr_p.name(),
-            "alert": False,
-            "children": []
-        }
+    tree = _prune_and_tag_tree(tree, anomaly_pids=anomaly_pids, max_level1=4, max_level2=3)
 
     return jsonify({"success": True, "scope": scope, "tree": tree})
 

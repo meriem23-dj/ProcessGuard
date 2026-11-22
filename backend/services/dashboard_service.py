@@ -18,6 +18,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from backend.monitoring import resource_monitor
 from backend.services.supervisor_service import get_supervisor
+from backend.utils.constants import EventSeverity
 from backend.utils.logger import get_logger
 
 logger = get_logger("DashboardService")
@@ -56,74 +57,75 @@ class DashboardService:
             "status": "secure" if len(alerts) < 5 else "warning"
         }
 
-    def get_active_processes(self, limit: int = 15, scope: str = "test") -> List[Dict[str, Any]]:
+    def get_active_processes(self, limit: int = 15, scope: str = "supervised") -> List[Dict[str, Any]]:
         """
-        Retourne la liste des processus RÉELS supervisés sur le système.
-        Aucune valeur fictive ou statique.
+        Retourne la liste des processus RÉELS supervisés par ProcessGuard.
+        Affiche UNIQUEMENT le serveur Flask ProcessGuard et ses enfants directs
+        (processus lancés via ProcessManager._records).
+
         :param limit: Nombre maximum de processus retournés.
-        :param scope: 'test' (processus applicatifs et développeur réels de la session)
-                      ou 'system' (tous les processus du système d'exploitation).
+        :param scope: ignoré, conservé pour compatibilité API — toujours mode supervisé.
         """
-        whitelist = self.supervisor.whitelist
         terminated = getattr(self.supervisor, "terminated_pids", set())
         suspended = getattr(self.supervisor, "suspended_pids", set())
         anomaly_pids = {
             a.get("details", {}).get("pid")
             for a in getattr(self.supervisor.anomaly_detector, "_anomalies", [])
-            if a.get("details", {}).get("pid") and a.get("details", {}).get("pid") not in terminated
+            if a.get("details", {}).get("pid")
+            and a.get("details", {}).get("pid") not in terminated
         }
 
         results = []
-        # Parcourt les VRAIS processus du système d'exploitation via psutil
-        for proc in psutil.process_iter(['pid', 'name', 'ppid', 'cpu_percent', 'memory_info', 'exe', 'status']):
+        seen_pids: set = set()
+
+        def _proc_to_dict(p: psutil.Process) -> dict | None:
+            """Convertit un psutil.Process en dict dashboard."""
             try:
-                info = proc.info
-                pid = info['pid']
-                if pid in terminated or pid == 0:
-                    continue
-
-                name = info['name'] or f"proc_{pid}"
-                ppid = info.get('ppid', 0)
-                proc_status = info.get('status', 'running')
-
-                mem_bytes = info['memory_info'].rss if info.get('memory_info') else 0
-                mem_mb = round(mem_bytes / (1024 * 1024), 1)
+                pid = p.pid
+                if pid in terminated or pid in seen_pids or pid == 0:
+                    return None
+                seen_pids.add(pid)
+                name = p.name() or f"proc_{pid}"
+                ppid = p.ppid()
+                proc_status = p.status()
+                mem_mb = round(p.memory_info().rss / (1024 * 1024), 1)
                 mem_str = f"{mem_mb} MB" if mem_mb < 1000 else f"{round(mem_mb / 1024, 1)} GB"
-                cpu = round(info.get('cpu_percent') or 0.0, 1)
+                cpu = round(p.cpu_percent(interval=None) or 0.0, 1)
 
-                is_user_app = False
                 name_lower = name.lower()
-                # Filtrage pour le mode applicatif / supervisé : processus de l'utilisateur ou de l'écosystème applicatif
-                app_keywords = ['python', 'pytest', 'electron', 'node', 'code', 'bash', 'sh', 'zsh', 'git', 'firefox', 'chrome', 'processguard']
-                if any(kw in name_lower for kw in app_keywords):
-                    is_user_app = True
-                elif pid in anomaly_pids:
-                    is_user_app = True
-                else:
-                    try:
-                        if hasattr(proc, 'uids') and proc.uids() and proc.uids().real != 0:
-                            is_user_app = True
-                    except Exception:
-                        pass
 
-                if scope == "test" and not is_user_app:
-                    continue
+                # Détection dynamique et temps réel des anomalies comportementales (BehaviorRules & Security)
+                if pid not in anomaly_pids:
+                    if cpu >= 85.0:
+                        anomaly_pids.add(pid)
+                        self.supervisor.anomaly_detector.report_anomaly(
+                            anomaly_type="HIGH_CPU",
+                            details={"pid": pid, "name": name, "cpu": cpu, "reason": f"Consommation CPU critique ({cpu}% mesurés > seuil 80%)"},
+                            severity=EventSeverity.ELEVEE
+                        )
+                    elif mem_mb >= 500.0:
+                        anomaly_pids.add(pid)
+                        self.supervisor.anomaly_detector.report_anomaly(
+                            anomaly_type="HIGH_MEMORY",
+                            details={"pid": pid, "name": name, "memory_mb": mem_mb, "reason": f"Empreinte RAM excessive ({mem_mb} Mo > seuil 500 Mo)"},
+                            severity=EventSeverity.MOYENNE
+                        )
+                    elif proc_status == "zombie":
+                        anomaly_pids.add(pid)
+                        self.supervisor.anomaly_detector.report_anomaly(
+                            anomaly_type="ZOMBIE_PROCESS",
+                            details={"pid": pid, "name": name, "reason": "Processus zombie défunt non récupéré par son parent"},
+                            severity=EventSeverity.ELEVEE
+                        )
 
                 if pid in suspended:
-                    status_val = "suspended"
-                    status_lbl = "Suspendu (SIGSTOP)"
-                elif (
-                    pid in anomaly_pids
-                    or "unknown" in name_lower
-                    or proc_status == "zombie"
-                ):
-                    status_val = "alert"
-                    status_lbl = "Suspect (D01)"
+                    status_val, status_lbl = "suspended", "Suspendu (SIGSTOP)"
+                elif (pid in anomaly_pids or "unknown" in name_lower or proc_status == "zombie"):
+                    status_val, status_lbl = "alert", "Suspect (D01)"
                 else:
-                    status_val = "safe"
-                    status_lbl = "Sécurisé"
+                    status_val, status_lbl = "safe", "Sécurisé"
 
-                results.append({
+                return {
                     "pid": pid,
                     "ppid": ppid,
                     "name": name,
@@ -131,36 +133,98 @@ class DashboardService:
                     "ram": mem_str,
                     "ram_mb": mem_mb,
                     "status": status_val,
-                    "status_label": status_lbl
-                })
+                    "status_label": status_lbl,
+                }
             except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-                continue
+                return None
 
-        # Si en mode test aucun processus n'a matché, retourner les processus les plus actifs du système
-        if not results:
-            for proc in psutil.process_iter(['pid', 'name', 'ppid', 'cpu_percent', 'memory_info']):
+        # 1. ProcessGuard Flask server lui-même (toujours présent, toujours réel)
+        my_pid = os.getpid()
+        try:
+            my_proc = psutil.Process(my_pid)
+            d = _proc_to_dict(my_proc)
+            if d:
+                results.append(d)
+
+            # 2. Enfants directs du serveur Flask (workers Werkzeug, etc.)
+            for child in my_proc.children(recursive=False):
+                d = _proc_to_dict(child)
+                if d:
+                    results.append(d)
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
+
+        # 3. Processus lancés via ProcessManager._records (si des processus ont été démarrés)
+        pm = getattr(self.supervisor, "process_manager", None)
+        if pm is not None:
+            for app_id, rec in list(getattr(pm, "_records", {}).items()):
+                rec_pid = getattr(rec, "pid", None)
+                if rec_pid and rec_pid not in terminated:
+                    try:
+                        pm_proc = psutil.Process(rec_pid)
+                        d = _proc_to_dict(pm_proc)
+                        if d:
+                            results.append(d)
+                        # enfants du processus géré
+                        for child in pm_proc.children(recursive=False):
+                            dc = _proc_to_dict(child)
+                            if dc:
+                                results.append(dc)
+                    except (psutil.NoSuchProcess, psutil.AccessDenied):
+                        pass
+
+        # 4. Processus de test réels (demo_apps) détectés sur le système
+        demo_keywords = ["app_high_cpu", "app_high_ram", "app_tree_master", "app_network_socket", "app_heartbeat", "app_zombie", "app_orphan", "demo_fork_children"]
+        for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
+            try:
+                pinfo = proc.info
+                p_id = pinfo['pid']
+                if p_id in seen_pids or p_id in terminated or p_id == 0:
+                    continue
+                cmd_line = " ".join(pinfo.get('cmdline') or []).lower()
+                if any(kw in cmd_line for kw in demo_keywords):
+                    friendly_name = None
+                    if "app_high_cpu" in cmd_line:
+                        friendly_name = "app_high_cpu (CPU Burner)"
+                    elif "app_high_ram" in cmd_line:
+                        friendly_name = "app_high_ram (550 MB)"
+                    elif "app_tree_master" in cmd_line:
+                        friendly_name = "app_tree_master (Master)"
+                    elif "app_network_socket" in cmd_line:
+                        friendly_name = "app_network (TCP 9999)"
+                    elif "app_heartbeat" in cmd_line:
+                        friendly_name = "app_heartbeat"
+                    elif "app_zombie" in cmd_line:
+                        friendly_name = "app_zombie"
+
+                    d = _proc_to_dict(proc)
+                    if d:
+                        if friendly_name:
+                            d["name"] = friendly_name
+                        results.append(d)
+
+                    # Ajouter également les sous-enfants du processus de test (ex: les workers)
+                    for child in proc.children(recursive=True):
+                        if child.pid not in seen_pids and child.pid not in terminated:
+                            dc = _proc_to_dict(child)
+                            if dc:
+                                results.append(dc)
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+
+        # 5. Processus en anomalie connus (toujours afficher les suspects même si non-supervisés)
+        for apid in list(anomaly_pids):
+            if apid and apid not in seen_pids:
                 try:
-                    info = proc.info
-                    p_id = info['pid']
-                    if p_id in terminated or p_id == 0:
-                        continue
-                    mem_bytes = info['memory_info'].rss if info.get('memory_info') else 0
-                    mem_mb = round(mem_bytes / (1024 * 1024), 1)
-                    results.append({
-                        "pid": p_id,
-                        "ppid": info.get('ppid', 0),
-                        "name": info.get('name') or f"proc_{p_id}",
-                        "cpu": round(info.get('cpu_percent') or 0.0, 1),
-                        "ram": f"{mem_mb} MB" if mem_mb < 1000 else f"{round(mem_mb / 1024, 1)} GB",
-                        "ram_mb": mem_mb,
-                        "status": "safe",
-                        "status_label": "Sécurisé"
-                    })
-                except Exception:
+                    ap = psutil.Process(apid)
+                    d = _proc_to_dict(ap)
+                    if d:
+                        results.append(d)
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
                     pass
 
-        # Tri par utilisation CPU puis RAM décroissante
-        results.sort(key=lambda x: (x['cpu'], x['ram_mb']), reverse=True)
+        # Tri : processus en alerte d'abord, puis par CPU décroissant
+        results.sort(key=lambda x: (1 if x["status"] == "alert" else 0, x["cpu"], x["ram_mb"]), reverse=True)
         return results[:limit]
 
     def get_dashboard_summary(self, scope: str = "test") -> Dict[str, Any]:
