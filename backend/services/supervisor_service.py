@@ -4,6 +4,7 @@ Fournit une instance singleton du superviseur pour orchestrer
 ProcessManager, EventQueue, ProcessWhitelist, AnomalyDetector et IncidentManager.
 """
 
+import os
 from pathlib import Path
 import sys
 import threading
@@ -125,44 +126,17 @@ class SupervisorService:
         return True
 
     def _init_demo_alerts(self):
-        """Enregistre les alertes basées sur les processus réels du système."""
-        real_procs = []
-        for p in psutil.process_iter(['pid', 'name', 'memory_info', 'cpu_percent']):
-            try:
-                info = p.info
-                if info.get('memory_info') and info.get('pid') != 0:
-                    real_procs.append(info)
-            except Exception:
-                pass
-
-        real_procs.sort(key=lambda x: (x.get('memory_info').rss if x.get('memory_info') else 0), reverse=True)
-        top_proc = real_procs[0] if real_procs else None
-
-        if top_proc:
-            top_pid = top_proc['pid']
-            top_name = top_proc['name'] or f"proc_{top_pid}"
-            top_rss = round((top_proc['memory_info'].rss) / (1024 * 1024), 1)
-            self.anomaly_detector.report_anomaly(
-                anomaly_type="HIGH_MEMORY",
-                details={
-                    "pid": top_pid,
-                    "name": top_name,
-                    "memory_mb": top_rss,
-                    "threshold_mb": 500.0,
-                    "reason": f"Processus réel le plus consommateur en mémoire ({top_rss} MB mesurés)"
-                },
-                severity=EventSeverity.MOYENNE
-            )
-        else:
-            self.anomaly_detector.report_anomaly(
-                anomaly_type="SECURITY_AUDIT",
-                details={
-                    "pid": os.getpid(),
-                    "name": "python",
-                    "reason": "Surveillance en temps réel activée sur le processus hôte"
-                },
-                severity=EventSeverity.INFO
-            )
+        """Initialise le registre d'audit du superviseur avec une empreinte d'intégrité propre."""
+        my_pid = os.getpid()
+        self.anomaly_detector.report_anomaly(
+            anomaly_type="SECURITY_AUDIT",
+            details={
+                "pid": my_pid,
+                "name": "processguard",
+                "reason": "Moteur de surveillance actif - Surveillance continue des privilèges et ressources"
+            },
+            severity=EventSeverity.INFO
+        )
 
     @classmethod
     def get_instance(cls) -> "SupervisorService":

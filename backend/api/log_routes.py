@@ -58,5 +58,8 @@ def get_logs():
     return jsonify({
         "success": True,
         "count": len(formatted_logs),
-        "logs": formatted_logs[-limit:]
+        "logs": formatted_logs[-limit:],
+        "data": {
+            "logs": formatted_logs[-limit:]
+        }
     })

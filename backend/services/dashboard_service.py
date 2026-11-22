@@ -247,6 +247,12 @@ class DashboardService:
             ]
         }
 
+        crit_count = sum(
+            1 for a in getattr(self.supervisor.anomaly_detector, "_anomalies", [])
+            if str(a.get("severity", "")).upper() in ("ELEVEE", "CRIT", "CRITICAL")
+            and a.get("details", {}).get("pid") not in getattr(self.supervisor, "terminated_pids", set())
+        )
+
         return {
             "timestamp": datetime.now().isoformat(),
             "kpis": {
@@ -254,7 +260,7 @@ class DashboardService:
                 "cpu_percent": metrics["cpu_percent"],
                 "ram_used_gb": metrics["ram_used_gb"],
                 "security_alerts": metrics["security_alerts_count"],
-                "security_critical": 1
+                "security_critical": crit_count
             },
             "weekly": weekly,
             "top_processes": top_procs

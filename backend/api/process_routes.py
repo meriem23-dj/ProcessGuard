@@ -320,3 +320,75 @@ def resume_process(pid: int):
     logger.info(f"Processus PID {pid} réactivé (SIGCONT).")
     return jsonify({"success": True, "message": f"Processus PID {pid} réactivé avec succès (SIGCONT)."})
 
+
+@process_bp.route("/demo/start", methods=["POST"])
+def start_demo_fleet():
+    """Démarre la flotte complète des processus réels de démonstration."""
+    import sys
+    from pathlib import Path
+    supervisor = get_supervisor()
+    pm = supervisor.process_manager
+    demo_dir = Path(__file__).resolve().parent.parent.parent / "experiments" / "demo_apps"
+
+    apps_config = [
+        {
+            "id": "app_tree_master",
+            "name": "Hiérarchie Multi-Processus",
+            "executable": sys.executable,
+            "args": [str(demo_dir / "app_tree_master.py"), "300"],
+        },
+        {
+            "id": "app_high_cpu",
+            "name": "Processus CPU Intensif",
+            "executable": sys.executable,
+            "args": [str(demo_dir / "app_high_cpu.py"), "300"],
+            "monitoring": {"max_cpu_percent": 85}
+        },
+        {
+            "id": "app_high_ram",
+            "name": "Processus Forte Mémoire",
+            "executable": sys.executable,
+            "args": [str(demo_dir / "app_high_ram.py"), "550", "300"],
+            "monitoring": {"max_memory_mb": 500}
+        },
+        {
+            "id": "app_network_socket",
+            "name": "Service Réseau Port 9999",
+            "executable": sys.executable,
+            "args": [str(demo_dir / "app_network_socket.py"), "9999", "300"],
+        }
+    ]
+
+    started = []
+    for app in apps_config:
+        try:
+            rec = pm.start(app)
+            started.append({"id": app["id"], "pid": rec.pid, "name": app["name"]})
+        except Exception as e:
+            logger.debug(f"Impossible de démarrer {app['id']} : {e}")
+
+    return jsonify({"success": True, "message": f"{len(started)} processus de test démarrés avec succès.", "processes": started})
+
+
+@process_bp.route("/demo/stop", methods=["POST"])
+def stop_demo_fleet():
+    """Arrête proprement l'ensemble des processus de démonstration."""
+    supervisor = get_supervisor()
+    pm = supervisor.process_manager
+    for app_id in ["app_tree_master", "app_high_cpu", "app_high_ram", "app_network_socket"]:
+        try:
+            pm.stop(app_id, grace=1.0)
+        except Exception:
+            pass
+    return jsonify({"success": True, "message": "Flotte de démonstration arrêtée."})
+
+
+@process_bp.route("/demo/status", methods=["GET"])
+def get_demo_status():
+    """Vérifie si des processus de démo sont en cours d'exécution."""
+    supervisor = get_supervisor()
+    pm = supervisor.process_manager
+    demo_ids = {"app_tree_master", "app_high_cpu", "app_high_ram", "app_network_socket"}
+    active = [rec.id for rec in pm.list_all() if rec.id in demo_ids and rec.is_active()]
+    return jsonify({"success": True, "running": len(active) > 0, "active_count": len(active), "active_ids": active})
+

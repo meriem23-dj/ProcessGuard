@@ -86,6 +86,8 @@ document.addEventListener('DOMContentLoaded', () => {
       loadLogs();
     } else if (viewName === 'dashboard') {
       loadProcessTree();
+    } else if (viewName === 'security') {
+      loadSecurityView();
     }
   }
 
@@ -571,16 +573,17 @@ document.addEventListener('DOMContentLoaded', () => {
     processTreeContainer.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:rgba(233,245,253,0.5);">Chargement de l\'arborescence réelle des processus…</div>';
   }
 
-  // Chargement des logs depuis l'API
+  // Chargement des logs réels depuis l'API
   async function loadLogs() {
     if (!logsTerminal || !API) return;
     try {
       const res = await API.getLogs('all', 50);
-      if (res && res.success && res.data && res.data.logs && res.data.logs.length > 0) {
-        logsTerminal.innerHTML = res.data.logs.map(log => {
+      const logList = (res && res.logs) || (res && res.data && res.data.logs);
+      if (logList && Array.isArray(logList) && logList.length > 0) {
+        logsTerminal.innerHTML = logList.map(log => {
           const lvl = (log.level || 'INFO').toUpperCase();
           const badgeClass = lvl === 'CRIT' || lvl === 'CRITICAL' || lvl === 'ERROR' ? 'crit' : (lvl === 'WARN' || lvl === 'WARNING' ? 'warn' : 'info');
-          const ts = log.timestamp ? (log.timestamp.includes('T') ? log.timestamp.split('T')[1].substring(0, 8) : log.timestamp) : '14:55:00';
+          const ts = log.timestamp ? (log.timestamp.includes('T') ? log.timestamp.split('T')[1].substring(0, 8) : log.timestamp) : new Date().toLocaleTimeString();
           return `
             <div class="log-row">
               <span class="log-ts">[${escapeHtml(ts)}]</span>
@@ -589,9 +592,102 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
           `;
         }).join('');
+      } else {
+        logsTerminal.innerHTML = `<div class="log-row"><span class="log-ts">[${new Date().toLocaleTimeString()}]</span> <span class="log-badge info">INFO</span> <span class="log-text">Superviseur ProcessGuard connecté. Aucun incident récent.</span></div>`;
       }
     } catch (_) {}
   }
+
+  // Chargement des alertes réelles dans la Vue Sécurité (View 5)
+  const securityAlertsGrid = document.getElementById('securityAlertsGrid');
+  async function loadSecurityView() {
+    if (!securityAlertsGrid || !API) return;
+    try {
+      const res = await API.getAlerts();
+      const alerts = res && res.alerts ? res.alerts : [];
+      if (alerts.length === 0) {
+        securityAlertsGrid.innerHTML = `
+          <div class="sec-alert-card" style="border-left: 4px solid #10b981; grid-column: 1 / -1;">
+            <div class="sec-alert-title">
+              <span>Intégrité Système & Sécurité</span>
+              <span class="status-safe">Sécurisé</span>
+            </div>
+            <div class="sec-alert-desc">
+              Tous les processus supervisés respectent les politiques de sécurité (Whitelist, Chemins, Privilèges, Quotas).
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      securityAlertsGrid.innerHTML = alerts.map(a => {
+        const sev = (a.severity || 'INFO').toUpperCase();
+        const isCrit = sev === 'ELEVEE' || sev === 'CRIT' || sev === 'CRITICAL';
+        const badgeClass = isCrit ? 'status-alert' : 'status-safe';
+        const cardStyle = isCrit ? 'border-left: 4px solid #f43f5e;' : 'border-left: 4px solid #f59e0b;';
+        const type = a.type || 'ANOMALIE';
+        const pid = a.details?.pid || a.pid || '';
+        const name = a.details?.name || a.name || 'processus';
+        const reason = a.details?.reason || a.reason || 'Dépassement de seuil ou comportement suspect';
+
+        const actionBtn = isCrit
+          ? `<button class="btn-action-sm isolate" style="margin-top:0.5rem;" onclick="window.isolateProcess(${pid})">Isoler (SIGSTOP)</button>
+             <button class="btn-action-sm kill" style="margin-top:0.5rem;" onclick="window.killProcess(${pid})">Tuer (SIGKILL)</button>`
+          : `<button class="btn-action-sm stop" style="margin-top:0.5rem;" onclick="window.stopProcess(${pid})">Arrêter</button>`;
+
+        return `
+          <div class="sec-alert-card" style="${cardStyle}">
+            <div class="sec-alert-title">
+              <span>[${escapeHtml(type)}] ${escapeHtml(name)} ${pid ? '(PID ' + pid + ')' : ''}</span>
+              <span class="${badgeClass}">${isCrit ? 'Critique' : 'Attention'}</span>
+            </div>
+            <div class="sec-alert-desc">
+              ${escapeHtml(reason)}
+            </div>
+            ${actionBtn ? `<div style="margin-top:0.5rem;display:flex;gap:0.5rem;">${actionBtn}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+    } catch (_) {}
+  }
+
+  // Contrôle interactif de la flotte de test (Bouton dans l'Arbre)
+  window.toggleDemoFleet = async function() {
+    const btn = document.getElementById('btnToggleDemoFleet');
+    if (!API) return;
+    try {
+      if (btn) btn.disabled = true;
+      const statusRes = await API.getDemoStatus();
+      if (statusRes && statusRes.running) {
+        if (btn) btn.textContent = 'Arrêt en cours...';
+        await API.stopDemoFleet();
+        if (btn) {
+          btn.textContent = '🚀 Lancer Démo';
+          btn.style.background = '#4DD9E8';
+          btn.style.color = '#072D69';
+        }
+      } else {
+        if (btn) btn.textContent = 'Démarrage...';
+        await API.startDemoFleet();
+        if (btn) {
+          btn.textContent = '⏹️ Arrêter Démo';
+          btn.style.background = '#f43f5e';
+          btn.style.color = '#ffffff';
+        }
+      }
+      setTimeout(() => {
+        syncWithBackend();
+        loadAllProcesses();
+        loadProcessTree();
+        loadSecurityView();
+        loadLogs();
+      }, 700);
+    } catch (e) {
+      alert('Erreur lors du contrôle de la démo : ' + e.message);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
 
   // =========================================================================
   // 4. Boucle de synchronisation avec le Backend Flask (2.5s)
@@ -630,9 +726,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
           // 4. KPI Alertes & Badge Sidebar
           if (data.kpis) {
-            const alertCount = data.kpis.security_alerts || 3;
+            const alertCount = (data.kpis.security_alerts !== undefined) ? data.kpis.security_alerts : 0;
+            const critCount = data.kpis.security_critical || 0;
             if (kpiAlerts) kpiAlerts.textContent = alertCount;
             if (sidebarBadgeCount) sidebarBadgeCount.textContent = alertCount;
+            const kpiAlertsSub = document.getElementById('kpiAlertsSub');
+            if (kpiAlertsSub) {
+              if (alertCount === 0) {
+                kpiAlertsSub.textContent = 'Aucune alerte active';
+              } else {
+                kpiAlertsSub.textContent = critCount > 0 ? `dont ${critCount} critique${critCount > 1 ? 's' : ''}` : 'Sous surveillance';
+              }
+            }
           }
 
           // 5. Tableau des Processus (Dashboard)

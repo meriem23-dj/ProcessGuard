@@ -120,6 +120,19 @@ const API = {
   // 9. Logs & Audit
   async getLogs(level = 'all', limit = 100) {
     return await this.request(`/logs?level=${level}&limit=${limit}`);
+  },
+
+  // 10. Flotte de Démonstration de Test
+  async startDemoFleet() {
+    return await this.request('/demo/start', { method: 'POST' });
+  },
+
+  async stopDemoFleet() {
+    return await this.request('/demo/stop', { method: 'POST' });
+  },
+
+  async getDemoStatus() {
+    return await this.request('/demo/status');
   }
 };
 

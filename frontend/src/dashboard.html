@@ -257,8 +257,8 @@
                 </div>
               </div>
               <div class="kpi-body">
-                <span class="kpi-big" id="kpiAlerts">3</span>
-                <span class="kpi-sub">dont 1 critique</span>
+                <span class="kpi-big" id="kpiAlerts">0</span>
+                <span class="kpi-sub" id="kpiAlertsSub">Surveillance active</span>
               </div>
             </div>
           </section>
@@ -278,7 +278,10 @@
                   </svg>
                   <span>Arbre des Processus (Hiérarchie Parent-Enfant)</span>
                 </div>
-                <span class="pill-ghost">Supervisé · Temps réel</span>
+                <div style="display:flex;align-items:center;gap:0.5rem;">
+                  <button id="btnToggleDemoFleet" onclick="window.toggleDemoFleet()" style="background:#4DD9E8;color:#072D69;border:none;border-radius:20px;padding:0.3rem 0.8rem;font-weight:700;font-size:0.75rem;cursor:pointer;transition:all 0.2s;" title="Démarrer / Arrêter les processus réels de test">🚀 Lancer Démo</button>
+                  <span class="pill-ghost">Supervisé · Temps réel</span>
+                </div>
               </div>
 
               <!-- Conteneur SVG dynamique généré depuis /api/processes/tree -->
@@ -466,11 +469,7 @@
               <span class="ts">Superviseur actif</span>
             </div>
             <div class="logs-box" id="logsTerminal">
-              <div class="log-row"><span class="log-ts">[14:55:02]</span> <span class="log-badge info">INFO</span> <span class="log-text">Superviseur ProcessGuard démarré avec succès.</span></div>
-              <div class="log-row"><span class="log-ts">[14:55:04]</span> <span class="log-badge info">INFO</span> <span class="log-text">Processus [systemd] (PID 1) vérifié intègre.</span></div>
-              <div class="log-row"><span class="log-ts">[14:55:05]</span> <span class="log-badge info">INFO</span> <span class="log-text">Processus [nginx] (PID 1204) validé dans la whitelist.</span></div>
-              <div class="log-row"><span class="log-ts">[14:55:12]</span> <span class="log-badge warn">WARN</span> <span class="log-text">Processus [postgres] (PID 988) charge mémoire élevée (1.2 GB).</span></div>
-              <div class="log-row"><span class="log-ts">[14:55:20]</span> <span class="log-badge crit">CRIT</span> <span class="log-text">Alerte Sécurité D01 : Processus [unknown.sh] (PID 6612) non répertorié.</span></div>
+              <div class="log-row"><span class="log-ts">[Initialisation]</span> <span class="log-badge info">INFO</span> <span class="log-text">Superviseur ProcessGuard connecté. Flux temps réel actif.</span></div>
             </div>
           </div>
         </div>
@@ -479,24 +478,15 @@
              VUE 5 : SECURITY (Alertes & Matrice D01-D07)
              ============================================================== -->
         <div id="view-security" class="view-panel">
-          <!-- Alertes actives -->
-          <div class="security-grid">
-            <div class="sec-alert-card">
+          <!-- Alertes actives générées dynamiquement -->
+          <div class="security-grid" id="securityAlertsGrid">
+            <div class="sec-alert-card" style="border-left: 4px solid #10b981;">
               <div class="sec-alert-title">
-                <span>[D01] Exécutable non autorisé</span>
-                <span class="status-alert">Critique</span>
+                <span>Intégrité Système & Sécurité</span>
+                <span class="status-safe">Sécurisé</span>
               </div>
               <div class="sec-alert-desc">
-                Le script <b>unknown.sh (PID 6612)</b> s'exécute en dehors des chemins autorisés. Binaire absent de la whitelist.
-              </div>
-            </div>
-            <div class="sec-alert-card warn">
-              <div class="sec-alert-title">
-                <span>[D05] Consommation mémoire anormale</span>
-                <span class="status-safe" style="background:rgba(255,193,7,0.2); color:#b58105;">Attention</span>
-              </div>
-              <div class="sec-alert-desc">
-                Le processus <b>postgres (PID 988)</b> utilise 1.2 GB de mémoire vive, approchant le seuil limite de supervision.
+                Surveillance active des processus supervisés. Aucune alerte critique non traitée.
               </div>
             </div>
           </div>
