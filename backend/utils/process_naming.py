@@ -71,9 +71,9 @@ def resolve_process_name(pid: int, proc: Optional[psutil.Process] = None, fallba
     if "worker-1" in cmdline or ("worker" in cmdline and "-c" in cmdline):
         return "Worker-1"
 
-    # 3. Serveurs applicatifs web
-    if "flask" in cmdline or "gunicorn" in cmdline:
-        return "ProcessGuard (Flask)"
+    # 3. Serveurs applicatifs web et composants ProcessGuard
+    if "backend.app" in cmdline or "app.py" in cmdline or "processguard" in cmdline or "flask" in cmdline or "gunicorn" in cmdline:
+        return "ProcessGuard" if short else "ProcessGuard (Serveur)"
 
     # 4. Nom de base du processus (ex: python3, code, bash, etc.)
     try:

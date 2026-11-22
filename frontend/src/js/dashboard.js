@@ -758,6 +758,17 @@ document.addEventListener('DOMContentLoaded', () => {
             cpuHistory.shift();
             cpuHistory.push(cpuVal);
             renderSparkline(sparkCpu, cpuHistory, 0, 100);
+
+            const kpiCpuSub = document.getElementById('kpiCpuSub');
+            if (kpiCpuSub) {
+              const maxCpu = (data.kpis.max_process_cpu !== undefined) ? data.kpis.max_process_cpu : (data.top_processes && data.top_processes[0] ? data.top_processes[0].cpu : 0);
+              const cores = data.kpis.core_count || 8;
+              if (maxCpu > 50) {
+                kpiCpuSub.innerHTML = `Global (${cores} cœurs) · Pic cœur : <b style="color:#f43f5e;">${maxCpu}%</b>`;
+              } else {
+                kpiCpuSub.textContent = `Global (${cores} cœurs)`;
+              }
+            }
           }
 
           // 3. KPI RAM

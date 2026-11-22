@@ -112,17 +112,21 @@ def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 
     # Taguer d'abord les enfants
     tagged_children = []
     for c in raw_children:
-        c_name = str(c.get("name") or "").lower()
-        c_status = str(c.get("status") or "").lower()
         c_pid = c.get("pid")
+        c_resolved_name = resolve_process_name(c_pid, fallback_name=c.get("name"), short=True)
+        c_status = str(c.get("status") or "").lower()
+        is_pg = c_resolved_name.startswith("ProcessGuard")
         c_alert = bool(
-            c.get("alert")
-            or c_pid in anomaly_pids
-            or "unknown" in c_name
-            or c_status == "zombie"
+            not is_pg
+            and (
+                c.get("alert")
+                or c_pid in anomaly_pids
+                or "unknown" in str(c.get("name") or "").lower()
+                or c_status == "zombie"
+            )
         )
         c["alert"] = c_alert
-        c["name"] = resolve_process_name(c_pid, fallback_name=c.get("name"), short=True)
+        c["name"] = c_resolved_name
         tagged_children.append(c)
 
     def has_alert_descendant(item: dict) -> bool:

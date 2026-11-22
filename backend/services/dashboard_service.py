@@ -299,11 +299,16 @@ class DashboardService:
             and a.get("details", {}).get("pid") not in getattr(self.supervisor, "terminated_pids", set())
         )
 
+        max_proc_cpu = max([p["cpu"] for p in top_procs] or [0.0])
+        core_count = psutil.cpu_count(logical=True) or 4
+
         return {
             "timestamp": datetime.now().isoformat(),
             "kpis": {
                 "active_processes": metrics["active_processes"],
                 "cpu_percent": metrics["cpu_percent"],
+                "max_process_cpu": max_proc_cpu,
+                "core_count": core_count,
                 "ram_used_gb": metrics["ram_used_gb"],
                 "security_alerts": metrics["security_alerts_count"],
                 "security_critical": crit_count
