@@ -465,13 +465,93 @@
              VUE 4 : LOGS (Journaux du superviseur)
              ============================================================== -->
         <div id="view-logs" class="view-panel">
-          <div class="proc-card" style="padding: 1rem;">
-            <div class="proc-card-top">
-              <span class="title">Journaux d'audit et d'événements en direct</span>
-              <span class="ts">Superviseur actif</span>
+          <!-- Filter bar at top right -->
+          <div class="logs-topbar">
+            <div class="logs-filter-group" id="logsFilterGroup">
+              <button class="log-filter-btn active" data-level="ALL">Tous</button>
+              <button class="log-filter-btn" data-level="INFO">INFO</button>
+              <button class="log-filter-btn" data-level="WARNING">WARNING</button>
+              <button class="log-filter-btn" data-level="ERROR">ERROR</button>
+              <button class="log-filter-btn" data-level="CRITICAL">CRITICAL</button>
             </div>
-            <div class="logs-box" id="logsTerminal">
-              <div class="log-row"><span class="log-ts">[Initialisation]</span> <span class="log-badge info">INFO</span> <span class="log-text">Superviseur ProcessGuard connecté. Flux temps réel actif.</span></div>
+          </div>
+
+          <!-- KPI ROW (4 cards matching screenshot) -->
+          <section class="kpi-row" style="margin-bottom: 1.5rem;">
+            <!-- Card 1: INFO -->
+            <div class="kpi-card log-kpi-card">
+              <div class="kpi-head">
+                <div class="kpi-head-left">
+                  <span class="log-kpi-icon info">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+                  </span>
+                  <span class="kpi-label" style="color: #0284c7; font-weight: 700; font-size: 0.85rem;">INFO</span>
+                </div>
+              </div>
+              <div class="kpi-body">
+                <span class="kpi-big" id="logKpiInfo">3</span>
+              </div>
+            </div>
+
+            <!-- Card 2: WARNING -->
+            <div class="kpi-card log-kpi-card">
+              <div class="kpi-head">
+                <div class="kpi-head-left">
+                  <span class="log-kpi-icon warn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+                  </span>
+                  <span class="kpi-label" style="color: #d97706; font-weight: 700; font-size: 0.85rem;">WARNING</span>
+                </div>
+              </div>
+              <div class="kpi-body">
+                <span class="kpi-big" id="logKpiWarn">1</span>
+              </div>
+            </div>
+
+            <!-- Card 3: ERROR -->
+            <div class="kpi-card log-kpi-card">
+              <div class="kpi-head">
+                <div class="kpi-head-left">
+                  <span class="log-kpi-icon error">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>
+                  </span>
+                  <span class="kpi-label" style="color: #ef4444; font-weight: 700; font-size: 0.85rem;">ERROR</span>
+                </div>
+              </div>
+              <div class="kpi-body">
+                <span class="kpi-big" id="logKpiError">1</span>
+              </div>
+            </div>
+
+            <!-- Card 4: CRITICAL -->
+            <div class="kpi-card log-kpi-card-crit">
+              <div class="kpi-head">
+                <div class="kpi-head-left">
+                  <span class="log-kpi-icon crit">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                  </span>
+                  <span class="kpi-label" style="color: #ffffff; font-weight: 700; font-size: 0.85rem;">CRITICAL</span>
+                </div>
+              </div>
+              <div class="kpi-body">
+                <span class="kpi-big" id="logKpiCrit">1</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Main Log List Container -->
+          <div class="proc-card" style="padding: 1.5rem; border-radius: 1.5rem;">
+            <div class="proc-card-top" style="margin-bottom: 1.25rem;">
+              <span class="title" style="font-size: 1.05rem; font-weight: 700; color: #0f172a;">Journaux d'audit et d'événements en direct</span>
+              <span style="font-size: 0.82rem; color: #64748b; font-weight: 500; display: flex; align-items: center; gap: 0.4rem;">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: #10b981; display: inline-block;"></span>
+                Superviseur actif
+              </span>
+            </div>
+            
+            <!-- Structured Log List Container -->
+            <div class="modern-logs-container" id="logsTerminal">
+              <!-- Dynamically populated rows -->
             </div>
           </div>
         </div>

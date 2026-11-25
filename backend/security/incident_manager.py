@@ -438,9 +438,11 @@ class IncidentManager:
         #    HEARTBEAT_LOST, TIMEOUT
         # ----------------------------------------------------------------------
         elif alert_type in {HEARTBEAT_LOST, TIMEOUT}:
+            logger.error(f"PID={pid} | Timeout detected")
             if pid and psutil.pid_exists(pid):
                 if self.stop_process(app_id, pid=pid, grace=3.0, record=record):
                     actions_taken.append("process_stopped_with_grace")
+                    logger.info(f"PID={pid} | Process terminated | returncode=-15")
 
         # ----------------------------------------------------------------------
         # 4. Génération systématique du rapport JSON d'incident

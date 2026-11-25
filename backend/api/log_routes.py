@@ -48,12 +48,22 @@ def get_logs():
                     line_clean = line.strip()
                     if line_clean and line_clean not in seen_msgs:
                         lvl = "INFO"
-                        if "CRITICAL" in line_clean or "ERROR" in line_clean or "ELEV" in line_clean:
-                            lvl = "CRIT"
+                        parts = [p.strip() for p in line_clean.split("|")]
+                        if len(parts) >= 5:
+                            ts = parts[0]
+                            lvl = parts[1].upper()
+                        elif "CRITICAL" in line_clean or "ERROR" in line_clean or "ELEV" in line_clean:
+                            lvl = "CRITICAL"
+                            ts = line_clean[:19] if len(line_clean) >= 19 else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                         elif "WARN" in line_clean:
-                            lvl = "WARN"
+                            lvl = "WARNING"
+                            ts = line_clean[:19] if len(line_clean) >= 19 else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                        else:
+                            lvl = "INFO"
+                            ts = line_clean[:19] if len(line_clean) >= 19 else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
                         formatted_logs.append({
-                            "timestamp": line_clean[:19] if len(line_clean) >= 19 else datetime.now().strftime("%H:%M:%S"),
+                            "timestamp": ts,
                             "level": lvl,
                             "message": line_clean
                         })
@@ -66,14 +76,15 @@ def get_logs():
         atype = anom.get("type", "ANOMALIE")
         det = anom.get("details", {})
         pid = det.get("pid")
-        name = det.get("name") or "processus"
-        reason = det.get("reason") or "Comportement anormal détecté"
+        pid_str = f"PID={pid}" if pid else "PID=-"
         raw_sev = str(anom.get("severity", "INFO")).upper()
-        level = "CRIT" if ("ELEV" in raw_sev or "CRIT" in raw_sev) else ("WARN" if ("MOY" in raw_sev or "WARN" in raw_sev) else "INFO")
-        msg = f"[{atype}] {name} (PID {pid}) : {reason}"
+        level = "CRITICAL" if ("ELEV" in raw_sev or "CRIT" in raw_sev) else ("WARNING" if ("MOY" in raw_sev or "WARN" in raw_sev) else "INFO")
+
+        ts_full = datetime.fromtimestamp(anom.get("timestamp", time.time())).strftime("%Y-%m-%d %H:%M:%S")
+        msg = f"{ts_full} | {level} | Thread-2 | BehaviorRules | {pid_str} | {atype}"
         if msg not in seen_msgs:
             formatted_logs.append({
-                "timestamp": _format_event_time(anom.get("timestamp", time.time())),
+                "timestamp": ts_full,
                 "level": level,
                 "message": msg
             })
@@ -86,33 +97,50 @@ def get_logs():
         raw_sev = ev.get("severity") or ev_data.get("severity") or "INFO"
         sev_str = str(raw_sev).upper()
         if "ELEV" in sev_str or "CRIT" in sev_str:
-            level = "CRIT"
+            level = "CRITICAL"
         elif "MOY" in sev_str or "WARN" in sev_str:
-            level = "WARN"
+            level = "WARNING"
         else:
             level = "INFO"
 
-        ev_type = ev.get("type", "EVENT")
+        ev_type = str(ev.get("type", "EVENT"))
         pid = ev_data.get("pid")
-        name = ev_data.get("name") or ev_data.get("app_id") or ""
-        reason = ev_data.get("reason") or ev_data.get("message") or ""
+        pid_str = f"PID={pid}" if pid else "PID=-"
+        ret = ev_data.get("return_code", ev_data.get("returncode"))
 
-        if pid and reason:
-            msg = f"[{ev_type}] {name} (PID {pid}) : {reason}"
-        elif pid:
-            msg = f"[{ev_type}] Processus {name} (PID {pid}) signalé"
-        elif reason:
-            msg = f"[{ev_type}] {reason}"
-        elif ev_data:
-            msg = f"[{ev_type}] {ev_data}"
+        # Identifier la tâche et le libellé normalisé
+        if "TIMEOUT" in ev_type:
+            task = "IncidentManager"
+            action_desc = "Timeout detected"
+            level = "ERROR"
+        elif "STOP" in ev_type or "KILL" in ev_type or "TERMINAT" in ev_type:
+            task = "IncidentManager"
+            action_desc = "Process terminated"
+        elif "START" in ev_type:
+            task = "ResourceMonitor"
+            action_desc = "Monitoring started"
+        elif ev_type in {"HIGH_CPU", "HIGH_MEMORY", "EXCESSIVE_CHILDREN"}:
+            task = "BehaviorRules"
+            action_desc = ev_type
+            level = "WARNING"
+        elif "INCIDENT" in ev_type or "ISOLAT" in ev_type:
+            task = "IncidentManager"
+            action_desc = ev_data.get("reason") or ev_type
         else:
-            msg = f"[{ev_type}] Événement système"
+            task = "ProcessManager"
+            action_desc = ev_data.get("reason") or ev_type
 
-        formatted_logs.append({
-            "timestamp": _format_event_time(ev.get("timestamp")),
-            "level": level,
-            "message": msg
-        })
+        ret_suffix = f" | returncode={ret}" if ret is not None else ""
+        ts_full = datetime.fromtimestamp(ev.get("timestamp", time.time())).strftime("%Y-%m-%d %H:%M:%S")
+        msg = f"{ts_full} | {level} | Thread-3 | {task} | {pid_str} | {action_desc}{ret_suffix}"
+
+        if msg not in seen_msgs:
+            formatted_logs.append({
+                "timestamp": ts_full,
+                "level": level,
+                "message": msg
+            })
+            seen_msgs.add(msg)
 
     # Application du filtre de niveau
     if level_filter != "ALL":

@@ -11,13 +11,54 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Optional, Union
 
-# Format par défaut des logs
-DEFAULT_LOG_FORMAT = "%(asctime)s [%(levelname)s] [%(name)s] %(message)s"
+# Format standard des logs ProcessGuard selon les spécifications :
+# <Date et heure> | <Niveau> | <ID du thread> | <Tâche> | PID=<PID> | <Message> [ | returncode=<Code>]
+DEFAULT_LOG_FORMAT = "%(asctime)s | %(levelname)s | %(threadName)s | %(name)s | %(message)s"
 DEFAULT_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 # Valeurs par défaut pour la rotation
 DEFAULT_MAX_BYTES = 10 * 1024 * 1024  # 10 Mo
 DEFAULT_BACKUP_COUNT = 5
+
+
+class ProcessGuardFormatter(logging.Formatter):
+    """
+    Formateur de logs ProcessGuard conforme au format :
+    %(asctime)s | %(levelname)s | %(threadName)s | %(name)s | PID=<PID> | <Message> [ | returncode=<Code>]
+    """
+
+    def format(self, record: logging.LogRecord) -> str:
+        # 1. Thread name normalisé
+        t_name = record.threadName or "Thread-1"
+        if "(" in t_name:
+            t_name = t_name.split("(")[0].strip()
+        record.threadName = t_name
+
+        # 2. Gestion PID et Code retour
+        pid = getattr(record, "pid", None)
+        returncode = getattr(record, "returncode", getattr(record, "return_code", None))
+        orig_msg = record.getMessage()
+
+        # Si le PID n'a pas été passé explicitement, tenter de le trouver dans le message existant
+        if pid is None and "PID=" not in orig_msg:
+            import re
+            m = re.search(r"\(?PID[ =:]+([0-9]+)\)?", orig_msg, re.IGNORECASE)
+            if m:
+                pid = m.group(1)
+
+        if "PID=" in orig_msg:
+            msg_body = orig_msg
+        elif pid is not None:
+            msg_body = f"PID={pid} | {orig_msg}"
+        else:
+            msg_body = orig_msg
+
+        if returncode is not None and "returncode=" not in msg_body:
+            msg_body = f"{msg_body} | returncode={returncode}"
+
+        record.msg = msg_body
+        record.args = ()
+        return super().format(record)
 
 
 def setup_logging(
@@ -64,8 +105,8 @@ def setup_logging(
         except OSError:
             pass
 
-    # 3. Définir le formateur commun
-    formatter = logging.Formatter(fmt=log_format, datefmt=date_format)
+    # 3. Définir le formateur commun ProcessGuard
+    formatter = ProcessGuardFormatter(fmt=log_format, datefmt=date_format)
 
     # Logger racine
     root_logger = logging.getLogger()
@@ -110,6 +151,9 @@ def get_logger(name: Optional[str] = None) -> logging.Logger:
     :param name: Nom du logger (ex: __name__ ou nom du module).
     :return: Instance de logging.Logger.
     """
+    root = logging.getLogger()
+    if not root.handlers:
+        setup_logging()
     return logging.getLogger(name)
 
 

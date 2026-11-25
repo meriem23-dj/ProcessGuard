@@ -246,7 +246,7 @@ class ProcessManager:
                 {"id": app_id, "name": app_name, "pid": pid, "executable": executable},
             )
 
-        logger.info(f"Processus '{app_id}' initialisé avec succès : PID={pid}")
+        logger.info(f"PID={pid} | Monitoring started")
         return record
 
     def stop(self, id: str, grace: Optional[float] = None) -> bool:
@@ -345,10 +345,8 @@ class ProcessManager:
             record.stopped_at = datetime.now()
             record.return_code = return_code
 
-        logger.info(
-            f"Processus '{record.id}' arrêté (Code={return_code}, "
-            f"Interprétation={record.interpret_return_code()})."
-        )
+        ret_val = return_code if return_code is not None else 0
+        logger.info(f"PID={record.pid} | Process terminated | returncode={ret_val}")
 
         if self._events:
             self._events.publish(

@@ -264,9 +264,7 @@ def check_and_report(
     pid = metrics.get("pid", 0)
 
     for v in violations:
-        logger.warning(
-            f"Violation comportementale détectée pour '{app_id}' (PID={pid}) - {v['type']} : {v['message']}"
-        )
+        logger.warning(f"PID={pid} | {v['type']}")
 
         details = {
             "id": app_id,

@@ -145,6 +145,7 @@ class ResourceMonitor:
         # Stockage local des dernières métriques {app_id: dict_metriques}
         self._latest_samples: Dict[str, Dict[str, Any]] = {}
         self._proc_cache: Dict[int, psutil.Process] = {}
+        self._monitored_pids: set = set()
 
     def collect_all(self) -> Dict[str, Dict[str, Any]]:
         """
@@ -167,6 +168,10 @@ class ResourceMonitor:
             app_id = record.id
             active_pids.add(pid)
 
+            if pid not in self._monitored_pids:
+                self._monitored_pids.add(pid)
+                logger.info(f"PID={pid} | Monitoring started")
+
             metrics = sample(pid, proc_cache=self._proc_cache)
             if metrics is not None:
                 metrics["id"] = app_id
@@ -182,10 +187,7 @@ class ResourceMonitor:
 
                     # 2. Détection de dépassement de seuil CPU (HIGH_CPU)
                     if metrics["cpu_percent"] > self.max_cpu_percent:
-                        logger.warning(
-                            f"Alerte CPU élevé sur '{app_id}' (PID={pid}) : "
-                            f"{metrics['cpu_percent']}% > {self.max_cpu_percent}%"
-                        )
+                        logger.warning(f"PID={pid} | {HIGH_CPU}")
                         self.events.publish(
                             HIGH_CPU,
                             {"id": app_id, "pid": pid, "cpu_percent": metrics["cpu_percent"]},
@@ -193,10 +195,7 @@ class ResourceMonitor:
 
                     # 3. Détection de dépassement de seuil RAM (HIGH_MEMORY)
                     if metrics["memory_mb"] > self.max_memory_mb:
-                        logger.warning(
-                            f"Alerte Mémoire élevée sur '{app_id}' (PID={pid}) : "
-                            f"{metrics['memory_mb']} Mo > {self.max_memory_mb} Mo"
-                        )
+                        logger.warning(f"PID={pid} | {HIGH_MEMORY}")
                         self.events.publish(
                             HIGH_MEMORY,
                             {"id": app_id, "pid": pid, "memory_mb": metrics["memory_mb"]},
@@ -204,10 +203,7 @@ class ResourceMonitor:
 
                     # 4. Détection d'enfants excessifs (EXCESSIVE_CHILDREN)
                     if metrics["children_count"] > self.max_children:
-                        logger.warning(
-                            f"Alerte Enfants excessifs sur '{app_id}' (PID={pid}) : "
-                            f"{metrics['children_count']} enfants > {self.max_children}"
-                        )
+                        logger.warning(f"PID={pid} | {EXCESSIVE_CHILDREN}")
                         self.events.publish(
                             EXCESSIVE_CHILDREN,
                             {"id": app_id, "pid": pid, "children_count": metrics["children_count"]},
@@ -218,6 +214,9 @@ class ResourceMonitor:
         for p in cached_pids:
             if p not in active_pids:
                 self._proc_cache.pop(p, None)
+                if p in self._monitored_pids:
+                    self._monitored_pids.discard(p)
+                    logger.info(f"PID={p} | Monitoring stopped")
 
         return current_metrics
 
