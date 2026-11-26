@@ -844,10 +844,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
               const retMatch = remainder.match(/returncode=([0-9\-]+)/);
               const retVal = retMatch ? retMatch[1] : (remainder.includes('terminated') ? '-15 (SIGTERM)' : 'N/A');
+              const finalLvl = (remainder.includes('HIGH_CPU') || remainder.includes('HIGH_MEMORY') || remainder.includes('EXCESSIVE_CHILDREN') || lvl.includes('WARN')) ? 'WARNING' : ((lvl.includes('ERR') || remainder.includes('Timeout')) ? 'ERROR' : (lvl.includes('CRIT') ? 'CRITICAL' : lvl));
 
               return {
                 time: timeOnly.substring(0, 8),
-                level: lvl,
+                level: finalLvl,
                 thread: thread,
                 task: task,
                 pid: pid,
@@ -855,7 +856,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 details: {
                   debut: `${timeOnly.substring(0, 8)} · ${remainder}`,
                   fin: remainder.includes('terminated') ? `${timeOnly.substring(0, 8)} · Process terminated` : 'En cours',
-                  erreur: (lvl.includes('ERR') || lvl.includes('CRIT')) ? remainder : (lvl.includes('WARN') ? remainder : 'Aucune'),
+                  erreur: (finalLvl.includes('ERR') || finalLvl.includes('CRIT')) ? remainder : (finalLvl.includes('WARN') ? remainder : 'Aucune'),
                   returncode: retVal
                 }
               };
@@ -952,10 +953,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
               const retMatch = remainder.match(/returncode=([0-9\-]+)/);
               const retVal = retMatch ? retMatch[1] : (remainder.includes('terminated') ? '-15 (SIGTERM)' : 'N/A');
+              const finalLvl = (remainder.includes('HIGH_CPU') || remainder.includes('HIGH_MEMORY') || remainder.includes('EXCESSIVE_CHILDREN') || lvl.includes('WARN')) ? 'WARNING' : ((lvl.includes('ERR') || remainder.includes('Timeout')) ? 'ERROR' : (lvl.includes('CRIT') ? 'CRITICAL' : lvl));
 
               return {
                 time: timeOnly.substring(0, 8),
-                level: lvl,
+                level: finalLvl,
                 thread: thread,
                 task: task,
                 pid: pid,
@@ -963,7 +965,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 details: {
                   debut: `${timeOnly.substring(0, 8)} · ${remainder}`,
                   fin: remainder.includes('terminated') ? `${timeOnly.substring(0, 8)} · Process terminated` : 'En cours',
-                  erreur: (lvl.includes('ERR') || lvl.includes('CRIT')) ? remainder : (lvl.includes('WARN') ? remainder : 'Aucune'),
+                  erreur: (finalLvl.includes('ERR') || finalLvl.includes('CRIT')) ? remainder : (finalLvl.includes('WARN') ? remainder : 'Aucune'),
                   returncode: retVal
                 }
               };

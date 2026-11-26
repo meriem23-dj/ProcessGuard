@@ -5,6 +5,12 @@
     "log_level": "INFO"
   },
 
+  "restart_policy": {
+    "enabled": true,
+    "max_restarts": 3,
+    "restart_delay": 2
+  },
+
   "security": {
     "whitelist_enabled": true,
     "verify_hash": false,

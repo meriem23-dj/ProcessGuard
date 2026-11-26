@@ -1,6 +1,6 @@
 """
 Module de validation de la configuration de ProcessGuard (F02).
-Prend en charge le schéma étendu complet (sections supervisor, security, monitoring, processes).
+Prend en charge le schéma étendu complet (sections supervisor, restart_policy, security, monitoring, processes).
 Gère la collecte groupée de toutes les erreurs, le contrôle d'unicité (id et name),
 et la vérification d'existence/droits d'exécution des binaires (os.access avec os.X_OK).
 """
@@ -43,6 +43,31 @@ def validate_supervisor_section(supervisor: Any, errors: Optional[List[str]] = N
         ll = str(supervisor["log_level"]).upper()
         if ll not in VALID_LOG_LEVELS:
             local_errors.append(f"'log_level' invalide ({ll}). Valeurs attendues : {VALID_LOG_LEVELS}")
+
+    if errors is None and local_errors:
+        raise ConfigValidationError("\n".join(local_errors))
+
+
+def validate_restart_policy_section(restart_policy: Any, errors: Optional[List[str]] = None) -> None:
+    """Valide la section globale 'restart_policy'."""
+    local_errors = errors if errors is not None else []
+
+    if not isinstance(restart_policy, dict):
+        local_errors.append("La section 'restart_policy' doit être un objet JSON.")
+        if errors is None:
+            raise ConfigValidationError(local_errors[0])
+        return
+
+    if "enabled" in restart_policy and not isinstance(restart_policy["enabled"], bool):
+        local_errors.append("'enabled' dans 'restart_policy' doit être un booléen.")
+
+    max_att = restart_policy.get("max_restarts", restart_policy.get("max_attempts"))
+    if max_att is not None and (not isinstance(max_att, int) or max_att < 0):
+        local_errors.append("'max_restarts' dans 'restart_policy' doit être un entier positif ou nul.")
+
+    delay = restart_policy.get("restart_delay", restart_policy.get("delay", restart_policy.get("delay_s")))
+    if delay is not None and (not isinstance(delay, (int, float)) or delay < 0):
+        local_errors.append("'restart_delay' dans 'restart_policy' doit être un nombre positif ou nul.")
 
     if errors is None and local_errors:
         raise ConfigValidationError("\n".join(local_errors))
@@ -171,9 +196,9 @@ def validate_process_item(
         if not isinstance(grace, (int, float)) or grace < 0:
             local_errors.append(f"'stop_grace_period' pour '{proc_id}' doit être un nombre positif ou nul.")
 
-    # Restart
-    if "restart" in proc:
-        rst = proc["restart"]
+    # Restart / RestartPolicy
+    rst = proc.get("restart", proc.get("restart_policy"))
+    if rst is not None:
         if not isinstance(rst, dict):
             local_errors.append(f"Le bloc 'restart' pour '{proc_id}' doit être un objet.")
         else:
@@ -184,7 +209,7 @@ def validate_process_item(
             if max_att is not None and (not isinstance(max_att, int) or max_att < 0):
                 local_errors.append(f"'restart.max_attempts' pour '{proc_id}' doit être un entier positif ou nul.")
 
-            delay = rst.get("delay", rst.get("delay_s"))
+            delay = rst.get("delay", rst.get("delay_s", rst.get("restart_delay")))
             if delay is not None and (not isinstance(delay, (int, float)) or delay < 0):
                 local_errors.append(f"'restart.delay' pour '{proc_id}' doit être un nombre positif ou nul.")
 
@@ -235,15 +260,19 @@ def validate_config(config_data: Any, check_paths: bool = False) -> Dict[str, An
     else:
         validate_supervisor_section(config_data["supervisor"], errors=errors)
 
-    # 2. Validation section security (optionnelle)
+    # 2. Validation section restart_policy (optionnelle)
+    if "restart_policy" in config_data:
+        validate_restart_policy_section(config_data["restart_policy"], errors=errors)
+
+    # 3. Validation section security (optionnelle)
     if "security" in config_data:
         validate_security_section(config_data["security"], errors=errors)
 
-    # 3. Validation section monitoring (optionnelle)
+    # 4. Validation section monitoring (optionnelle)
     if "monitoring" in config_data:
         validate_monitoring_section(config_data["monitoring"], errors=errors)
 
-    # 4. Validation des processus déclarés
+    # 5. Validation des processus déclarés
     proc_list = config_data.get("processes", config_data.get("applications"))
     if proc_list is None:
         errors.append("La configuration doit contenir une liste 'processes' (ou 'applications').")
@@ -278,7 +307,7 @@ def validate_config(config_data: Any, check_paths: bool = False) -> Dict[str, An
                     if dep == pid:
                         errors.append(f"Le processus '{pid}' ne peut pas dépendre de lui-même.")
 
-    # 5. Déclenchement de l'erreur groupée si des anomalies ont été relevées
+    # 6. Déclenchement de l'erreur groupée si des anomalies ont été relevées
     if errors:
         error_summary = "\n".join(f"- {err}" for err in errors)
         raise ConfigValidationError(
@@ -286,5 +315,3 @@ def validate_config(config_data: Any, check_paths: bool = False) -> Dict[str, An
         )
 
     return config_data
-
-

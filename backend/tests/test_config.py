@@ -155,3 +155,31 @@ def test_t02_executable_existence_and_permissions(tmp_path):
     }
     validated = validate_config(valid_cfg, check_paths=True)
     assert validated["processes"][0]["id"] == "app-valid"
+
+
+def test_t03_restart_policy_section_validation():
+    """Vérifie la validation de la section restart_policy au niveau racine et par processus."""
+    cfg = {
+        "supervisor": {"check_interval": 2},
+        "restart_policy": {
+            "enabled": True,
+            "max_restarts": 3,
+            "restart_delay": 2
+        },
+        "processes": [
+            {
+                "id": "app-restart-test",
+                "name": "App Restart Test",
+                "executable": sys.executable,
+                "args": ["-c", "pass"],
+                "restart_policy": {
+                    "enabled": True,
+                    "max_restarts": 3,
+                    "restart_delay": 2
+                }
+            }
+        ]
+    }
+    validated = validate_config(cfg, check_paths=True)
+    assert validated["restart_policy"]["max_restarts"] == 3
+    assert validated["restart_policy"]["restart_delay"] == 2

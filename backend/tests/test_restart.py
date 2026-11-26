@@ -100,3 +100,19 @@ def test_reset():
     assert policy.restart_count == 0
     assert policy.should_restart(return_code=1) is True
 
+
+def test_restart_policy_from_dict_and_alias():
+    """Vérifie l'instanciation de RestartPolicy depuis un dictionnaire de configuration."""
+    cfg = {
+        "restart_policy": {
+            "enabled": True,
+            "max_restarts": 3,
+            "restart_delay": 2
+        }
+    }
+    pol = RestartPolicy.from_dict(cfg)
+    assert pol.enabled is True
+    assert pol.max_restarts == 3
+    assert pol.delay == 2.0
+    assert pol.restart_delay == 2.0
+

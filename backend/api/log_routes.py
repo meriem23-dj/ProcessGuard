@@ -50,27 +50,27 @@ def get_logs():
                         continue
                     if "werkzeug" in line_clean or "HTTP/1.1" in line_clean:
                         continue
+                    lvl = "INFO"
+                    parts = [p.strip() for p in line_clean.split("|")]
+                    if len(parts) >= 5:
+                        ts = parts[0]
+                        lvl = parts[1].upper()
+                    elif "CRITICAL" in line_clean or "ERROR" in line_clean or "ELEV" in line_clean:
+                        lvl = "CRITICAL"
+                        ts = line_clean[:19] if len(line_clean) >= 19 else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    elif "WARN" in line_clean:
+                        lvl = "WARNING"
+                        ts = line_clean[:19] if len(line_clean) >= 19 else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    else:
                         lvl = "INFO"
-                        parts = [p.strip() for p in line_clean.split("|")]
-                        if len(parts) >= 5:
-                            ts = parts[0]
-                            lvl = parts[1].upper()
-                        elif "CRITICAL" in line_clean or "ERROR" in line_clean or "ELEV" in line_clean:
-                            lvl = "CRITICAL"
-                            ts = line_clean[:19] if len(line_clean) >= 19 else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                        elif "WARN" in line_clean:
-                            lvl = "WARNING"
-                            ts = line_clean[:19] if len(line_clean) >= 19 else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                        else:
-                            lvl = "INFO"
-                            ts = line_clean[:19] if len(line_clean) >= 19 else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                        ts = line_clean[:19] if len(line_clean) >= 19 else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-                        formatted_logs.append({
-                            "timestamp": ts,
-                            "level": lvl,
-                            "message": line_clean
-                        })
-                        seen_msgs.add(line_clean)
+                    formatted_logs.append({
+                        "timestamp": ts,
+                        "level": lvl,
+                        "message": line_clean
+                    })
+                    seen_msgs.add(line_clean)
         except Exception as e:
             logger.debug(f"Impossible de lire le fichier de log : {e}")
 
@@ -81,7 +81,12 @@ def get_logs():
         pid = det.get("pid")
         pid_str = f"PID={pid}" if pid else "PID=-"
         raw_sev = str(anom.get("severity", "INFO")).upper()
-        level = "CRITICAL" if ("ELEV" in raw_sev or "CRIT" in raw_sev) else ("WARNING" if ("MOY" in raw_sev or "WARN" in raw_sev) else "INFO")
+        if "ELEV" in raw_sev or "CRIT" in raw_sev:
+            level = "CRITICAL"
+        elif "MOY" in raw_sev or "WARN" in raw_sev or "CPU" in atype or "MEM" in atype or "CHILD" in atype:
+            level = "WARNING"
+        else:
+            level = "INFO"
 
         ts_full = datetime.fromtimestamp(anom.get("timestamp", time.time())).strftime("%Y-%m-%d %H:%M:%S")
         msg = f"{ts_full} | {level} | Thread-2 | BehaviorRules | {pid_str} | {atype}"
@@ -122,6 +127,18 @@ def get_logs():
         elif "START" in ev_type:
             task = "ResourceMonitor"
             action_desc = "Monitoring started"
+        elif "RESTART" in ev_type:
+            task = "RestartPolicy"
+            if "LIMIT" in ev_type:
+                level = "CRITICAL"
+                attempts = ev_data.get("attempts", ev_data.get("restart_count", 3))
+                max_r = ev_data.get("max_restarts", 3)
+                action_desc = f"Max restarts reached | attempts={attempts}/{max_r}"
+            else:
+                level = "INFO"
+                att = ev_data.get("attempt", ev_data.get("restart_count", 1))
+                max_r = ev_data.get("max_restarts", 3)
+                action_desc = f"Restart scheduled | attempt={att}/{max_r}"
         elif ev_type in {"HIGH_CPU", "HIGH_MEMORY", "EXCESSIVE_CHILDREN"}:
             task = "BehaviorRules"
             action_desc = ev_type

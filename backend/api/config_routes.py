@@ -23,6 +23,11 @@ def get_configuration():
             "cpu_threshold_percent": 80,
             "memory_threshold_percent": 85
         },
+        "restart_policy": {
+            "enabled": True,
+            "max_restarts": 3,
+            "restart_delay": 2
+        },
         "whitelist": [
             {"path": "/usr/sbin/nginx", "max_instances": 4},
             {"path": "/usr/bin/postgres", "max_instances": 10},

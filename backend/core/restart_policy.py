@@ -33,6 +33,8 @@ class RestartPolicy:
         max_delay: Optional[float] = None,
         window_seconds: Optional[float] = None,
         max_in_window: Optional[int] = None,
+        restart_delay: Optional[float] = None,
+        max_attempts: Optional[int] = None,
     ):
         """
         Initialise la politique de redémarrage.
@@ -44,9 +46,17 @@ class RestartPolicy:
         :param max_delay: Plafond maximal du délai de redémarrage en secondes.
         :param window_seconds: Fenêtre glissante en secondes pour la détection de flapping.
         :param max_in_window: Nombre max de redémarrages autorisés dans la fenêtre glissante.
+        :param restart_delay: Alias pour delay.
+        :param max_attempts: Alias pour max_restarts.
         """
+        if restart_delay is not None:
+            delay = restart_delay
+        if max_attempts is not None:
+            max_restarts = max_attempts
+
         self.max_restarts = max(0, int(max_restarts))
         self.delay = max(0.0, float(delay))
+        self.restart_delay = self.delay
         self.enabled = bool(enabled)
         self.backoff = max(1.0, float(backoff))
         self.max_delay = float(max_delay) if max_delay is not None else None
@@ -55,6 +65,22 @@ class RestartPolicy:
 
         # Historique horodaté des redémarrages effectués (timestamps epoch)
         self._history: List[float] = []
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "RestartPolicy":
+        """Instancie RestartPolicy directement depuis un dictionnaire de configuration."""
+        if not isinstance(data, dict):
+            return cls()
+        cfg = data.get("restart_policy", data)
+        return cls(
+            max_restarts=cfg.get("max_restarts", cfg.get("max_attempts", DEFAULT_MAX_RESTARTS)),
+            delay=cfg.get("restart_delay", cfg.get("delay", DEFAULT_RESTART_DELAY_S)),
+            enabled=cfg.get("enabled", True),
+            backoff=cfg.get("backoff", 1.0),
+            max_delay=cfg.get("max_delay"),
+            window_seconds=cfg.get("window_seconds"),
+            max_in_window=cfg.get("max_in_window"),
+        )
 
     def suspend(self) -> None:
         """Suspend temporairement les redémarrages automatiques (ex: suite à incident de sécurité)."""
