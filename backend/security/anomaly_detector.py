@@ -69,9 +69,9 @@ class AnomalyDetector:
         with self._lock:
             self._anomalies.append(record)
 
-        logger.warning(
-            f"Anomalie de sécurité détectée [{severity.upper()}] - {anomaly_type} : {details}"
-        )
+        pid = details.get("pid") if isinstance(details, dict) else None
+        pid_prefix = f"PID={pid} | " if pid else ""
+        logger.warning(f"{pid_prefix}{anomaly_type}")
 
         if self.events:
             self.events.publish(anomaly_type, {**details, "severity": severity})

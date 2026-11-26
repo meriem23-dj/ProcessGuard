@@ -46,7 +46,10 @@ def get_logs():
                 lines = f.readlines()[-limit:]
                 for line in lines:
                     line_clean = line.strip()
-                    if line_clean and line_clean not in seen_msgs:
+                    if not line_clean or line_clean in seen_msgs:
+                        continue
+                    if "werkzeug" in line_clean or "HTTP/1.1" in line_clean:
+                        continue
                         lvl = "INFO"
                         parts = [p.strip() for p in line_clean.split("|")]
                         if len(parts) >= 5:

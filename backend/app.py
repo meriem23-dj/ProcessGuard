@@ -20,10 +20,12 @@ from backend.api.log_routes import log_bp
 from backend.api.monitoring_routes import monitoring_bp
 from backend.api.process_routes import process_bp
 from backend.api.security_routes import security_bp
+import logging
 from backend.services.supervisor_service import get_supervisor
 from backend.utils.logger import get_logger, setup_logging
 
 setup_logging()
+logging.getLogger("werkzeug").setLevel(logging.ERROR)
 logger = get_logger("ProcessGuardAPI")
 
 

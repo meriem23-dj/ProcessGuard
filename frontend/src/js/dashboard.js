@@ -586,6 +586,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // GESTION DES JOURNAUX (LOGS) DU SUPERVISEUR - NOUVELLE INTERFACE
   // =========================================================================
   let currentLogFilter = 'ALL';
+  const userExpandedLogKeys = new Set(['20:10:09_IncidentManager_PID=2458_Timeout detected']);
+  let lastLogsFingerprint = '';
   const logsFilterGroup = document.getElementById('logsFilterGroup');
   const logKpiInfo = document.getElementById('logKpiInfo');
   const logKpiWarn = document.getElementById('logKpiWarn');
@@ -631,7 +633,6 @@ document.addEventListener('DOMContentLoaded', () => {
       msg: "Timeout detected",
       thread: "Thread-3",
       pid: "PID=2458",
-      expanded: true,
       details: { debut: "20:10:05 · Monitoring started", fin: "20:10:10 · Process terminated", erreur: "Timeout", returncode: "-15 (SIGTERM)" }
     },
     {
@@ -665,11 +666,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let parsedLogItems = [...DEMO_LOG_ITEMS];
 
-  // Helper pour basculer l'état déplié d'une ligne de log
+  // Helper pour basculer MANUELLEMENT l'état déplié d'une ligne de log (persiste entre rafraîchissements)
   window.toggleLogDetail = function(el) {
     const parent = el.closest('.modern-log-item');
     if (parent) {
-      parent.classList.toggle('expanded');
+      const key = parent.getAttribute('data-log-key');
+      if (userExpandedLogKeys.has(key)) {
+        userExpandedLogKeys.delete(key);
+        parent.classList.remove('expanded');
+      } else {
+        userExpandedLogKeys.add(key);
+        parent.classList.add('expanded');
+      }
     }
   };
 
@@ -732,7 +740,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const badgeClass = isCrit ? 'crit' : (isErr ? 'error' : (isWarn ? 'warn' : 'info'));
       const iconClass = badgeClass;
       const displayLevel = isCrit ? 'CRITICAL' : (isErr ? 'ERROR' : (isWarn ? 'WARNING' : 'INFO'));
-      const isExpanded = item.expanded ? 'expanded' : '';
+      const itemKey = `${item.time}_${item.task}_${item.pid}_${item.msg}`;
+      const isExpanded = userExpandedLogKeys.has(itemKey) ? 'expanded' : '';
 
       const details = item.details || {
         debut: `${item.time} · ${item.msg}`,
@@ -742,7 +751,7 @@ document.addEventListener('DOMContentLoaded', () => {
       };
 
       return `
-        <div class="modern-log-item ${isExpanded}">
+        <div class="modern-log-item ${isExpanded}" data-log-key="${escapeHtml(itemKey)}">
           <div class="modern-log-row" onclick="toggleLogDetail(this)">
             <div class="log-col-time">${escapeHtml(item.time)}</div>
             <div class="log-col-icon ${iconClass}">
@@ -791,19 +800,48 @@ document.addEventListener('DOMContentLoaded', () => {
       const res = await API.getLogs('all', 100);
       const logList = (res && res.logs) || (res && res.data && res.data.logs);
       if (logList && Array.isArray(logList) && logList.length > 0) {
-        // Parsing des logs structurés (format standard par pipe ou fallback)
-        const incoming = logList.map(log => {
+        // Filtrer les logs de requêtes HTTP werkzeug pour ne garder que les logs applicatifs
+        const filteredRaw = logList.filter(log => {
+          const raw = log.message || log.event || '';
+          return !raw.includes('werkzeug') && !raw.includes('HTTP/1.1') && !raw.includes('GET /api/') && !raw.includes('POST /api/');
+        });
+
+        const incoming = filteredRaw.map(log => {
           const raw = log.message || log.event || '';
           if (raw.includes(' | ')) {
             const parts = raw.split(' | ');
-            if (parts.length >= 5) {
-              const tsFull = parts[0];
+            if (parts.length >= 4) {
+              const tsFull = parts[0].trim();
               const timeOnly = tsFull.includes(' ') ? tsFull.split(' ')[1] : tsFull;
               const lvl = parts[1].trim().toUpperCase();
               const thread = parts[2].trim();
               const task = parts[3].trim();
-              const pid = parts[4].trim();
-              const remainder = parts.slice(5).join(' | ').trim();
+              
+              let pid = 'PID=-';
+              let remainder = '';
+
+              if (parts.length >= 5 && parts[4].trim().startsWith('PID=')) {
+                pid = parts[4].trim();
+                remainder = parts.slice(5).join(' | ').trim();
+              } else if (parts.length >= 5) {
+                remainder = parts.slice(4).join(' | ').trim();
+                const mPid = remainder.match(/PID[ =:]+([0-9]+)/i);
+                if (mPid) pid = `PID=${mPid[1]}`;
+              }
+
+              // Nettoyer les dictionnaires Python bruts dans les descriptions
+              if (remainder.includes("{'") || remainder.includes('{"')) {
+                const typeMatch = remainder.match(/(HIGH_[A-Z]+|NOT_WHITELISTED|SUSPICIOUS_PATH|EXCESSIVE_CHILDREN|ROOT_PROCESS)/);
+                const reasonMatch = remainder.match(/'reason':\s*'([^']+)'/) || remainder.match(/"reason":\s*"([^"]+)"/);
+                if (typeMatch && reasonMatch) {
+                  remainder = `${typeMatch[1]} : ${reasonMatch[1]}`;
+                } else if (typeMatch) {
+                  remainder = typeMatch[1];
+                }
+              }
+
+              if (!remainder) remainder = `${task} actif`;
+
               const retMatch = remainder.match(/returncode=([0-9\-]+)/);
               const retVal = retMatch ? retMatch[1] : (remainder.includes('terminated') ? '-15 (SIGTERM)' : 'N/A');
 
@@ -817,7 +855,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 details: {
                   debut: `${timeOnly.substring(0, 8)} · ${remainder}`,
                   fin: remainder.includes('terminated') ? `${timeOnly.substring(0, 8)} · Process terminated` : 'En cours',
-                  erreur: lvl.includes('ERR') ? 'Timeout' : (lvl.includes('WARN') ? remainder : 'Aucune'),
+                  erreur: (lvl.includes('ERR') || lvl.includes('CRIT')) ? remainder : (lvl.includes('WARN') ? remainder : 'Aucune'),
                   returncode: retVal
                 }
               };
@@ -843,9 +881,116 @@ document.addEventListener('DOMContentLoaded', () => {
           };
         });
 
-        // Conserver les exemples représentatifs si la liste est courte
-        if (incoming.length <= 2) {
-          parsedLogItems = [...DEMO_LOG_ITEMS, ...incoming];
+        const newItems = incoming.length === 0 ? [...DEMO_LOG_ITEMS] : incoming;
+        const fingerprint = JSON.stringify(newItems.map(i => `${i.time}_${i.task}_${i.msg}_${i.level}`));
+
+        // Si la liste n'a pas changé, NE PAS toucher au DOM pour éviter toute fermeture intempestive
+        if (fingerprint === lastLogsFingerprint) {
+          return;
+        }
+
+        lastLogsFingerprint = fingerprint;
+        parsedLogItems = newItems;
+      } else {
+        parsedLogItems = [...DEMO_LOG_ITEMS];
+      }
+    } catch (_) {
+      parsedLogItems = [...DEMO_LOG_ITEMS];
+    }
+    renderLogItems();
+  }
+
+  // Chargement des logs réels depuis l'API et fusion avec l'interface moderne
+  async function loadLogs() {
+    if (!logsTerminal || !API) return;
+    try {
+      const res = await API.getLogs('all', 100);
+      const logList = (res && res.logs) || (res && res.data && res.data.logs);
+      if (logList && Array.isArray(logList) && logList.length > 0) {
+        // Filtrer les logs de requêtes HTTP werkzeug pour ne garder que les logs applicatifs
+        const filteredRaw = logList.filter(log => {
+          const raw = log.message || log.event || '';
+          return !raw.includes('werkzeug') && !raw.includes('HTTP/1.1') && !raw.includes('GET /api/') && !raw.includes('POST /api/');
+        });
+
+        const incoming = filteredRaw.map(log => {
+          const raw = log.message || log.event || '';
+          if (raw.includes(' | ')) {
+            const parts = raw.split(' | ');
+            if (parts.length >= 4) {
+              const tsFull = parts[0].trim();
+              const timeOnly = tsFull.includes(' ') ? tsFull.split(' ')[1] : tsFull;
+              const lvl = parts[1].trim().toUpperCase();
+              const thread = parts[2].trim();
+              const task = parts[3].trim();
+              
+              let pid = 'PID=-';
+              let remainder = '';
+
+              if (parts.length >= 5 && parts[4].trim().startsWith('PID=')) {
+                pid = parts[4].trim();
+                remainder = parts.slice(5).join(' | ').trim();
+              } else if (parts.length >= 5) {
+                remainder = parts.slice(4).join(' | ').trim();
+                // Détecter un PID dans remainder si présent
+                const mPid = remainder.match(/PID[ =:]+([0-9]+)/i);
+                if (mPid) pid = `PID=${mPid[1]}`;
+              }
+
+              // Nettoyer les dictionnaires Python bruts dans les descriptions
+              if (remainder.includes("{'") || remainder.includes('{"')) {
+                const typeMatch = remainder.match(/(HIGH_[A-Z]+|NOT_WHITELISTED|SUSPICIOUS_PATH|EXCESSIVE_CHILDREN|ROOT_PROCESS)/);
+                const reasonMatch = remainder.match(/'reason':\s*'([^']+)'/) || remainder.match(/"reason":\s*"([^"]+)"/);
+                if (typeMatch && reasonMatch) {
+                  remainder = `${typeMatch[1]} : ${reasonMatch[1]}`;
+                } else if (typeMatch) {
+                  remainder = typeMatch[1];
+                }
+              }
+
+              if (!remainder) remainder = `${task} actif`;
+
+              const retMatch = remainder.match(/returncode=([0-9\-]+)/);
+              const retVal = retMatch ? retMatch[1] : (remainder.includes('terminated') ? '-15 (SIGTERM)' : 'N/A');
+
+              return {
+                time: timeOnly.substring(0, 8),
+                level: lvl,
+                thread: thread,
+                task: task,
+                pid: pid,
+                msg: remainder,
+                details: {
+                  debut: `${timeOnly.substring(0, 8)} · ${remainder}`,
+                  fin: remainder.includes('terminated') ? `${timeOnly.substring(0, 8)} · Process terminated` : 'En cours',
+                  erreur: (lvl.includes('ERR') || lvl.includes('CRIT')) ? remainder : (lvl.includes('WARN') ? remainder : 'Aucune'),
+                  returncode: retVal
+                }
+              };
+            }
+          }
+
+          const tsRaw = String(log.timestamp || '');
+          const time = tsRaw.includes('T') ? tsRaw.split('T')[1].substring(0, 8) : (tsRaw.includes(' ') ? tsRaw.split(' ')[1].substring(0, 8) : (tsRaw.substring(0, 8) || new Date().toLocaleTimeString()));
+          const lvl = (log.level || 'INFO').toUpperCase();
+          return {
+            time: time,
+            level: lvl,
+            thread: 'Thread-2',
+            task: 'ProcessGuard',
+            pid: 'PID=2458',
+            msg: raw,
+            details: {
+              debut: `${time} · Démarrage`,
+              fin: 'En cours',
+              erreur: lvl.includes('ERR') || lvl.includes('CRIT') ? raw : 'Aucune',
+              returncode: 'N/A'
+            }
+          };
+        });
+
+        if (incoming.length === 0) {
+          parsedLogItems = [...DEMO_LOG_ITEMS];
         } else {
           parsedLogItems = incoming;
         }

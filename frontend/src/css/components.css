@@ -1054,6 +1054,7 @@
 
 .log-col-main {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
@@ -1062,14 +1063,19 @@
   font-weight: 700;
   font-size: 0.94rem;
   color: #0f172a;
+  white-space: nowrap;
 }
 .log-task-desc {
   font-size: 0.84rem;
   color: #475569;
   font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .log-col-meta {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 1.25rem;
@@ -1114,12 +1120,16 @@
 }
 
 .modern-log-detail {
-  display: grid;
+  display: none;
   grid-template-columns: repeat(4, 1fr);
   gap: 1rem;
   padding: 1rem 1.25rem 1.25rem 1.25rem;
   border-top: 1px dashed rgba(244, 63, 94, 0.25);
   background: rgba(255, 255, 255, 0.65);
+}
+.modern-log-item.expanded .modern-log-detail {
+  display: grid;
+  animation: fadeIn 0.18s ease-in-out;
 }
 .detail-tile {
   background: #ffffff;
