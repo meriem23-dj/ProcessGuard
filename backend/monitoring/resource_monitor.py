@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import threading
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 import psutil
 
@@ -267,95 +267,3 @@ class ResourceMonitor:
         with self._lock:
             return dict(self._latest_samples)
 
-
-if __name__ == "__main__":
-    print("=== Test du ResourceMonitor ===")
-    from backend.core.process_manager import ProcessManager
-    from backend.utils.logger import setup_logging
-
-    setup_logging(level=10)
-    exp_dir = ROOT_DIR / "experiments"
-
-    events = EventQueue()
-    pm = ProcessManager(events=events)
-
-    # 1. Test unitaire de sample() sur le processus courant
-    print("\n--- 1. Test de sample(pid) sur le processus Python courant ---")
-    current_pid = psutil.Process().pid
-    metrics_self = sample(current_pid)
-    print(f"[OK] Métriques processus courant (PID={current_pid}) :")
-    print(f"     CPU: {metrics_self['cpu_percent']}%")
-    print(f"     RAM: {metrics_self['memory_mb']} Mo ({metrics_self['memory_percent']}%)")
-    print(f"     Enfants: {metrics_self['children_count']}")
-    assert metrics_self is not None
-    assert metrics_self["pid"] == current_pid
-    assert metrics_self["memory_mb"] > 0
-
-    # 2. Test de sample() sur un PID inexistant (NoSuchProcess)
-    print("\n--- 2. Test de gestion d'un PID inexistant ---")
-    ghost_metrics = sample(99999999)
-    assert ghost_metrics is None
-    print("[OK] PID inexistant géré proprement (retourne None)")
-
-    # 3. Lancement de plusieurs processus pour la surveillance
-    print("\n--- 3. Lancement de plusieurs processus supervisés ---")
-    cfg_proc1 = {
-        "id": "app_sleep1",
-        "name": "Processus Veille 1",
-        "executable": sys.executable,
-        "args": [str(exp_dir / "demo_sleep.py"), "15"],
-    }
-    cfg_proc2 = {
-        "id": "app_sleep2",
-        "name": "Processus Veille 2",
-        "executable": sys.executable,
-        "args": [str(exp_dir / "demo_sleep.py"), "15"],
-    }
-    cfg_fork = {
-        "id": "app_fork",
-        "name": "Processus avec enfants",
-        "executable": sys.executable,
-        "args": [str(exp_dir / "demo_fork_children.py"), "3", "15"],
-    }
-
-    pm.start(cfg_proc1)
-    pm.start(cfg_proc2)
-    pm.start(cfg_fork)
-    time.sleep(1.0)  # Laisser le temps aux processus et enfants de naître
-
-    # 4. Démarrage de ResourceMonitor
-    print("\n--- 4. Surveillance périodique multi-processus avec ResourceMonitor ---")
-    monitor = ResourceMonitor(
-        process_manager=pm,
-        event_queue=events,
-        poll_interval=0.5,
-        max_children=2,  # Seuil volontairement bas pour déclencher EXCESSIVE_CHILDREN
-    )
-    monitor.start()
-
-    # Attente de deux cycles de collecte
-    time.sleep(1.5)
-
-    all_metrics = monitor.get_all_metrics()
-    print(f"[OK] Nombre de processus mesurés : {len(all_metrics)} / 3")
-    for app_id, m in all_metrics.items():
-        print(f"  -> [{app_id}] PID={m['pid']} | CPU={m['cpu_percent']}% | RAM={m['memory_mb']} Mo | Enfants={m['children_count']}")
-
-    assert "app_sleep1" in all_metrics
-    assert "app_sleep2" in all_metrics
-    assert "app_fork" in all_metrics
-    assert all_metrics["app_fork"]["children_count"] >= 1
-
-    # 5. Vérification des événements envoyés à EventQueue
-    drained_events = events.drain()
-    sample_events = [e for e in drained_events if e["type"] == "RESOURCE_SAMPLE"]
-    excessive_child_events = [e for e in drained_events if e["type"] == EXCESSIVE_CHILDREN]
-
-    print(f"\n[OK] Événements RESOURCE_SAMPLE publiés dans EventQueue : {len(sample_events)}")
-    print(f"[OK] Alertes EXCESSIVE_CHILDREN publiées : {len(excessive_child_events)}")
-    assert len(sample_events) >= 3
-
-    # 6. Arrêt propre du moniteur et des processus
-    monitor.stop()
-    pm.shutdown_all(grace=1.0)
-    print("\n[SUCCÈS] Tous les tests du ResourceMonitor sont validés avec succès !")

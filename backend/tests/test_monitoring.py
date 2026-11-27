@@ -13,7 +13,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from backend.core.process_manager import ProcessManager
-from backend.core.process_state import ProcessState
 from backend.monitoring.behavior_rules import (
     Rule,
     check_and_report,

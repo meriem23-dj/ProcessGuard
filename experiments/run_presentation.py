@@ -331,7 +331,12 @@ def demo_7_security():
         sym = "🚨 SUSPECT" if res else "✅ AUTORISÉ"
         print(f"   - Chemin : {p:<30} -> {sym}")
 
-    print("✅ Filtrage de sécurité conforme aux exigences SEC01 et SEC03.")
+    # 3. Privilèges root (PrivilegeMonitor - SEC04)
+    print("\n[3] Test Privilèges Root (PrivilegeMonitor / SEC04) :")
+    print(f"   - Le superviseur tourne-t-il en root ? : {supervisor_is_root()} (Recommandé: False pour sécurité)")
+    print(f"   - Module PrivilegeMonitor : Actif (détecte toute élévation vers UID 0)")
+
+    print("✅ Filtrage de sécurité conforme aux exigences SEC01, SEC03 et SEC04.")
 
 
 # ==============================================================================

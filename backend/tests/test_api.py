@@ -97,12 +97,12 @@ def test_security_alerts(client):
 
 
 def test_security_matrix(client):
-    """Vérifie la matrice de conformité D01-D07."""
+    """Vérifie la matrice de conformité D01-D06."""
     response = client.get("/api/security/matrix")
     assert response.status_code == 200
     data = response.get_json()
     assert data["success"] is True
-    assert len(data["matrix"]) == 6
+    assert len(data["matrix"]) == 5
 
 
 def test_configuration(client):
@@ -140,6 +140,11 @@ def test_process_actions(client):
     res_kill = client.post(f"/api/processes/{test_pid}/kill")
     assert res_kill.status_code == 200
     assert res_kill.get_json()["success"] is True
+
+    # 5. Interrompre (SIGINT)
+    res_int = client.post(f"/api/processes/{test_pid}/interrupt")
+    assert res_int.status_code == 200
+    assert res_int.get_json()["success"] is True
 
 
 

@@ -73,6 +73,10 @@ const API = {
     return await this.request(`/processes/${pid}/stop`, { method: 'POST' });
   },
 
+  async interruptProcess(pid) {
+    return await this.request(`/processes/${pid}/interrupt`, { method: 'POST' });
+  },
+
   async restartProcess(pid) {
     return await this.request(`/processes/${pid}/restart`, { method: 'POST' });
   },

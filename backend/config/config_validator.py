@@ -86,9 +86,6 @@ def validate_security_section(security: Any, errors: Optional[List[str]] = None)
     if "whitelist_enabled" in security and not isinstance(security["whitelist_enabled"], bool):
         local_errors.append("'whitelist_enabled' doit être un booléen.")
 
-    if "verify_hash" in security and not isinstance(security["verify_hash"], bool):
-        local_errors.append("'verify_hash' doit être un booléen.")
-
     if "suspicious_paths" in security:
         sp = security["suspicious_paths"]
         if not isinstance(sp, list) or not all(isinstance(p, str) for p in sp):

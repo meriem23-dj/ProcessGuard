@@ -1,6 +1,6 @@
 """
-Constantes partagées pour ProcessGuard (Section 6.2, 7.4 et Annexe A.4).
-Contrat partagé entre le moteur (Meriem) et l'API/Frontend (Hicham).
+Constantes partagees pour l'ensemble du projet ProcessGuard :
+delais par defaut, types d'evenements et niveaux de gravite.
 """
 
 # Délais par défaut
@@ -32,7 +32,6 @@ class EventType:
     ZOMBIE_DETECTED = "ZOMBIE_DETECTED"
     ORPHAN_DETECTED = "ORPHAN_DETECTED"
     NOT_WHITELISTED = "NOT_WHITELISTED"
-    HASH_MISMATCH = "HASH_MISMATCH"
     SUSPICIOUS_PATH = "SUSPICIOUS_PATH"
     ROOT_PROCESS = "ROOT_PROCESS"
     LOG_TAMPERED = "LOG_TAMPERED"
@@ -55,7 +54,6 @@ EXCESSIVE_CHILDREN = EventType.EXCESSIVE_CHILDREN
 ZOMBIE_DETECTED = EventType.ZOMBIE_DETECTED
 ORPHAN_DETECTED = EventType.ORPHAN_DETECTED
 NOT_WHITELISTED = EventType.NOT_WHITELISTED
-HASH_MISMATCH = EventType.HASH_MISMATCH
 SUSPICIOUS_PATH = EventType.SUSPICIOUS_PATH
 ROOT_PROCESS = EventType.ROOT_PROCESS
 LOG_TAMPERED = EventType.LOG_TAMPERED

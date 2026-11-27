@@ -4,7 +4,6 @@ Vérifie la détection d'échec, les plafonds de tentatives, les calculs de dél
 """
 
 import time
-import pytest
 from backend.core.restart_policy import RestartPolicy
 
 

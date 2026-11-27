@@ -2,8 +2,6 @@
 Tests unitaires pour le chargement et la validation de la configuration (T01, T02).
 """
 
-import json
-import os
 from pathlib import Path
 import sys
 from backend.config import ConfigNotFoundError, ConfigValidationError

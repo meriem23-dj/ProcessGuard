@@ -1,37 +1,13 @@
 """
-Module de gestion de file d'événements thread-safe pour ProcessGuard (Section 6.2).
+File d'événements thread-safe pour ProcessGuard.
 Permet la transmission concurrente des événements et alertes entre le moteur
-(process_manager, moniteurs, incident_manager) et les services externes (API, Frontend).
+(ProcessManager, moniteurs, IncidentManager) et l'API / interface.
 """
 
 import queue
-import sys
 import threading
 import time
-from pathlib import Path
 from typing import Any, Dict, List, Optional
-
-# Permet l'import quel que soit le mode d'exécution (script direct ou package)
-ROOT_DIR = Path(__file__).resolve().parent.parent.parent
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
-
-try:
-    from backend.utils.constants import (
-        PROCESS_STARTED,
-        PROCESS_STOPPED,
-        PROCESS_EXITED,
-        HIGH_CPU,
-        TIMEOUT,
-    )
-except ImportError:
-    from constants import (
-        PROCESS_STARTED,
-        PROCESS_STOPPED,
-        PROCESS_EXITED,
-        HIGH_CPU,
-        TIMEOUT,
-    )
 
 
 class EventQueue:
@@ -58,22 +34,21 @@ class EventQueue:
         """
         Publie un nouvel événement dans la file et le consigne dans l'historique.
 
-        Chaque événement est composé de :
-        - type : type de l'événement (ex: PROCESS_STARTED, PROCESS_STOPPED, etc.)
-        - horodatage / timestamp : moment précis de l'émission (secondes epoch)
-        - données / data : dictionnaire d'informations complémentaires
+        Chaque événement contient :
+        - type : type de l'événement (ex: PROCESS_STARTED, PROCESS_STOPPED)
+        - timestamp : moment d'émission (secondes epoch)
+        - data : dictionnaire d'informations complémentaires
 
         :param type: Type de l'événement.
         :param data: Données ou contexte associé à l'événement.
         :return: Le dictionnaire de l'événement publié.
         """
         now = time.time()
+        payload = data if data is not None else {}
         event = {
             "type": type,
             "timestamp": now,
-            "horodatage": now,
-            "data": data if data is not None else {},
-            "donnees": data if data is not None else {},
+            "data": payload,
         }
 
         with self._lock:
@@ -130,51 +105,3 @@ class EventQueue:
                 return list(self._history[-limit:])
             return list(self._history)
 
-
-if __name__ == "__main__":
-    print("=== Test de fonctionnement de EventQueue ===")
-    eq = EventQueue()
-
-    # 1. Test de publish avec les constantes importées directement
-    e1 = eq.publish(PROCESS_STARTED, {"pid": 1234, "name": "app-service"})
-    e2 = eq.publish(HIGH_CPU, {"pid": 1234, "cpu_percent": 95.5})
-    e3 = eq.publish(PROCESS_STOPPED, {"pid": 1234, "exit_code": 0})
-    print(f"[OK] Événements publiés : {e1['type']}, {e2['type']}, {e3['type']}")
-
-    # 2. Test de get(timeout)
-    ev_get = eq.get(timeout=0.1)
-    print(f"[OK] get() a extrait : {ev_get['type']}")
-
-    # 3. Test de drain()
-    drained = eq.drain()
-    print(f"[OK] drain() a extrait {len(drained)} événements restants")
-    assert eq.get(timeout=0.01) is None, "La file devrait être vide après drain()"
-
-    # 4. Test de history(limit)
-    hist_last2 = eq.history(limit=2)
-    print(f"[OK] Historique (2 derniers) : {[e['type'] for e in hist_last2]}")
-    assert len(hist_last2) == 2
-
-    # 5. Test concurrent
-    print("\n--- Test des accès concurrents (10 threads producteurs) ---")
-    num_threads = 10
-    events_per_thread = 50
-    threads = []
-
-    def producer(thread_id: int):
-        for i in range(events_per_thread):
-            eq.publish(PROCESS_STARTED, {"thread_id": thread_id, "index": i})
-            time.sleep(0.001)
-
-    for tid in range(num_threads):
-        t = threading.Thread(target=producer, args=(tid,))
-        threads.append(t)
-        t.start()
-
-    for t in threads:
-        t.join()
-
-    concurrent_drained = eq.drain()
-    print(f"[SUCCÈS] Total événements récupérés après concurrence : {len(concurrent_drained)} / {num_threads * events_per_thread}")
-    assert len(concurrent_drained) == num_threads * events_per_thread
-    print("[SUCCÈS] Accès concurrents et import des constantes validés !")

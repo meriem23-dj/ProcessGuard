@@ -1,6 +1,5 @@
 /**
- * ProcessGuard - Dashboard Interactions & Real-Time Backend Interconnection
- * 100% faithful to ProcessGuard Supervisor Engine, connected to Flask REST API.
+ * ProcessGuard - Interactions du tableau de bord et synchronisation avec l'API Flask.
  */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -219,6 +218,22 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
+  window.interruptProcess = async function(pid) {
+    if (!confirm(`Envoyer le signal d'interruption SIGINT (équivalent Ctrl+C) au groupe du PID ${pid} ?`)) return;
+    try {
+      if (API) {
+        const res = await API.interruptProcess(pid);
+        alert(res.message || `Signal SIGINT transmis au groupe du PID ${pid}.`);
+        syncWithBackend();
+        loadAllProcesses();
+        loadProcessTree();
+        loadAlertsFeed();
+      }
+    } catch (err) {
+      alert(`Erreur lors de l'interruption : ${err.message}`);
+    }
+  };
+
   window.suspendProcess = async function(pid) {
     if (!confirm(`Suspendre / geler immédiatement l'exécution du processus PID ${pid} (Signal SIGSTOP) ?`)) return;
     try {
@@ -266,110 +281,64 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
-  // Rendu des lignes de processus dans le tableau dashboard (Top 5)
-  function renderTableRows(processes) {
-    if (!procTableBody || !processes || processes.length === 0) return;
-
-    procTableBody.innerHTML = processes.slice(0, 5).map(p => {
-      const isServer = (p.name && p.name.includes('ProcessGuard')) || p.is_server;
-      const isSafe = isServer || p.status === 'safe' || p.status === 'running';
-      const cpu = Number(p.cpu || p.cpu_percent || 0);
-      const cpuFillWidth = Math.min(100, Math.max(5, cpu * 4));
-      const statusLabel = isServer ? 'Sécurisé' : (isSafe ? 'Sécurisé' : (p.status_label || 'Suspect (D01)'));
-      const statusClass = isSafe ? 'status-safe' : 'status-alert';
-      const ramStr = p.ram || (p.memory_mb ? `${p.memory_mb} MB` : '32 MB');
-
-      let actionBtns = '';
-      if (isServer) {
-        actionBtns = `<span style="color:#0ea5e9;font-size:0.75rem;font-weight:600;padding:0.2rem 0.5rem;background:rgba(14,165,233,0.1);border-radius:4px;">Moteur Actif</span>`;
-      } else if (isSafe) {
-        actionBtns = `
-          <div class="action-btn-group">
-            <button class="btn-action-sm stop" title="Envoyer SIGTERM (Arrêt gracieux)" onclick="window.stopProcess(${p.pid})">Arrêter</button>
-            <button class="btn-action-sm suspend" title="Envoyer SIGSTOP (Suspendre)" onclick="window.suspendProcess(${p.pid})">Suspendre</button>
-            <button class="btn-action-sm kill" title="Envoyer SIGKILL (Arrêt forcé)" onclick="window.killProcess(${p.pid})">Tuer</button>
-          </div>
-        `;
-      } else {
-        actionBtns = `
-          <div class="action-btn-group">
-            <button class="btn-action-sm isolate" title="Confinement de sécurité immédiat" onclick="window.isolateProcess(${p.pid})">Isoler</button>
-            <button class="btn-action-sm kill" title="Envoyer SIGKILL (Arrêt forcé)" onclick="window.killProcess(${p.pid})">Tuer</button>
-          </div>
-        `;
-      }
-
+  // Construction partagée des boutons d'action et lignes de tableau processus
+  function buildProcessActionButtons(p, isServer, isSuspended, isSafe) {
+    if (isServer) {
+      return `<span style="color:#0ea5e9;font-size:0.75rem;font-weight:600;padding:0.2rem 0.5rem;background:rgba(14,165,233,0.1);border-radius:4px;">Moteur Actif</span>`;
+    }
+    if (isSuspended) {
       return `
-        <tr>
-          <td class="name">${escapeHtml(p.name)}</td>
-          <td class="pid">${p.pid}</td>
-          <td>
-            <div class="cpu-cell">
-              <div class="cpu-track"><div class="cpu-fill" style="width: ${cpuFillWidth.toFixed(1)}%;"></div></div>
-              <span>${cpu}%</span>
-            </div>
-          </td>
-          <td>${escapeHtml(ramStr)}</td>
-          <td><span class="${statusClass}">${statusLabel}</span></td>
-          <td>${actionBtns}</td>
-        </tr>
+        <div class="action-btn-group">
+          <button class="btn-action-sm resume" title="Envoyer SIGCONT (Reprendre)" onclick="window.resumeProcess(${p.pid})">Reprendre</button>
+          <button class="btn-action-sm kill" title="Envoyer SIGKILL (Arrêt forcé)" onclick="window.killProcess(${p.pid})">Tuer</button>
+        </div>
       `;
-    }).join('');
+    }
+    if (isSafe) {
+      return `
+        <div class="action-btn-group">
+          <button class="btn-action-sm stop" title="Envoyer SIGTERM (Arrêt gracieux)" onclick="window.stopProcess(${p.pid})">Arrêter</button>
+          <button class="btn-action-sm suspend" title="Envoyer SIGSTOP (Suspendre)" onclick="window.suspendProcess(${p.pid})">Suspendre</button>
+          <button class="btn-action-sm kill" title="Envoyer SIGKILL (Arrêt forcé)" onclick="window.killProcess(${p.pid})">Tuer</button>
+        </div>
+      `;
+    }
+    return `
+      <div class="action-btn-group">
+        <button class="btn-action-sm isolate" title="Confinement de sécurité immédiat" onclick="window.isolateProcess(${p.pid})">Isoler</button>
+        <button class="btn-action-sm kill" title="Envoyer SIGKILL (Arrêt forcé)" onclick="window.killProcess(${p.pid})">Tuer</button>
+      </div>
+    `;
+  }
 
+  function applyCurrentSearchFilter(tbody) {
     if (searchInput && searchInput.value.trim() !== '') {
       const query = searchInput.value.toLowerCase().trim();
-      procTableBody.querySelectorAll('tr').forEach(row => {
+      tbody.querySelectorAll('tr').forEach(row => {
         row.style.display = row.textContent.toLowerCase().includes(query) ? '' : 'none';
       });
     }
   }
 
-  // Rendu du tableau complet des processus (Vue 2: Processes)
-  function renderAllProcessesTable(processes) {
-    if (!allProcTableBody || !processes) return;
-    allProcTableBody.innerHTML = processes.map(p => {
+  function buildProcessTableHtml(processes, includePpid) {
+    return processes.map(p => {
       const isServer = (p.name && p.name.includes('ProcessGuard')) || p.is_server;
       const isSuspended = p.status === 'suspended';
       const isSafe = isServer || (!isSuspended && (p.status === 'safe' || p.status === 'running' || p.status === 'sleeping' || p.status === 'idle'));
       const cpu = Number(p.cpu || p.cpu_percent || 0);
       const cpuFillWidth = Math.min(100, Math.max(5, cpu * 4));
-      const statusLabel = isServer ? 'Sécurisé' : (isSuspended ? 'Suspendu' : (isSafe ? 'Sécurisé' : (p.status_label || 'Suspect')));
-      const statusClass = isSuspended ? 'status-safe' : (isSafe ? 'status-safe' : 'status-alert');
+      const defaultSuspect = includePpid ? 'Suspect' : 'Suspect (D01)';
+      const statusLabel = isServer ? 'Sécurisé' : (isSuspended ? 'Suspendu' : (isSafe ? 'Sécurisé' : (p.status_label || defaultSuspect)));
+      const statusClass = (isSuspended || isSafe) ? 'status-safe' : 'status-alert';
       const ramStr = p.ram || (p.memory_mb ? `${p.memory_mb} MB` : '32 MB');
       const ppidVal = (p.ppid !== undefined && p.ppid !== null) ? p.ppid : (p.pid === 1 ? 0 : 1);
-
-      let actionBtns = '';
-      if (isServer) {
-        actionBtns = `<span style="color:#0ea5e9;font-size:0.75rem;font-weight:600;padding:0.2rem 0.5rem;background:rgba(14,165,233,0.1);border-radius:4px;">Moteur Actif</span>`;
-      } else if (isSuspended) {
-        actionBtns = `
-          <div class="action-btn-group">
-            <button class="btn-action-sm resume" title="Envoyer SIGCONT (Reprendre)" onclick="window.resumeProcess(${p.pid})">Reprendre</button>
-            <button class="btn-action-sm kill" title="Envoyer SIGKILL (Arrêt forcé)" onclick="window.killProcess(${p.pid})">Tuer</button>
-          </div>
-        `;
-      } else if (isSafe) {
-        actionBtns = `
-          <div class="action-btn-group">
-            <button class="btn-action-sm stop" title="Envoyer SIGTERM (Arrêt gracieux)" onclick="window.stopProcess(${p.pid})">Arrêter</button>
-            <button class="btn-action-sm suspend" title="Envoyer SIGSTOP (Suspendre)" onclick="window.suspendProcess(${p.pid})">Suspendre</button>
-            <button class="btn-action-sm kill" title="Envoyer SIGKILL (Arrêt forcé)" onclick="window.killProcess(${p.pid})">Tuer</button>
-          </div>
-        `;
-      } else {
-        actionBtns = `
-          <div class="action-btn-group">
-            <button class="btn-action-sm isolate" title="Confinement de sécurité immédiat" onclick="window.isolateProcess(${p.pid})">Isoler</button>
-            <button class="btn-action-sm kill" title="Envoyer SIGKILL (Arrêt forcé)" onclick="window.killProcess(${p.pid})">Tuer</button>
-          </div>
-        `;
-      }
+      const actionBtns = buildProcessActionButtons(p, isServer, isSuspended, isSafe);
 
       return `
         <tr>
           <td class="name">${escapeHtml(p.name)}</td>
           <td class="pid">${p.pid}</td>
-          <td>${ppidVal}</td>
+          ${includePpid ? `<td>${ppidVal}</td>` : ''}
           <td>
             <div class="cpu-cell">
               <div class="cpu-track"><div class="cpu-fill" style="width: ${cpuFillWidth.toFixed(1)}%;"></div></div>
@@ -382,13 +351,20 @@ document.addEventListener('DOMContentLoaded', () => {
         </tr>
       `;
     }).join('');
+  }
 
-    if (searchInput && searchInput.value.trim() !== '') {
-      const query = searchInput.value.toLowerCase().trim();
-      allProcTableBody.querySelectorAll('tr').forEach(row => {
-        row.style.display = row.textContent.toLowerCase().includes(query) ? '' : 'none';
-      });
-    }
+  // Rendu des lignes de processus dans le tableau dashboard (Top 5)
+  function renderTableRows(processes) {
+    if (!procTableBody || !processes || processes.length === 0) return;
+    procTableBody.innerHTML = buildProcessTableHtml(processes.slice(0, 5), false);
+    applyCurrentSearchFilter(procTableBody);
+  }
+
+  // Rendu du tableau complet des processus (Vue 2: Processes)
+  function renderAllProcessesTable(processes) {
+    if (!allProcTableBody || !processes) return;
+    allProcTableBody.innerHTML = buildProcessTableHtml(processes, true);
+    applyCurrentSearchFilter(allProcTableBody);
   }
 
   // Chargement des alertes actives en direct pour le Dashboard
@@ -606,7 +582,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Jeux de logs représentatifs et dynamiques (garantissant la vue du screenshot)
+  // Jeux de logs initiaux par défaut avant réception du flux backend
   const DEMO_LOG_ITEMS = [
     {
       time: "20:10:05",
@@ -901,110 +877,6 @@ document.addEventListener('DOMContentLoaded', () => {
     renderLogItems();
   }
 
-  // Chargement des logs réels depuis l'API et fusion avec l'interface moderne
-  async function loadLogs() {
-    if (!logsTerminal || !API) return;
-    try {
-      const res = await API.getLogs('all', 100);
-      const logList = (res && res.logs) || (res && res.data && res.data.logs);
-      if (logList && Array.isArray(logList) && logList.length > 0) {
-        // Filtrer les logs de requêtes HTTP werkzeug pour ne garder que les logs applicatifs
-        const filteredRaw = logList.filter(log => {
-          const raw = log.message || log.event || '';
-          return !raw.includes('werkzeug') && !raw.includes('HTTP/1.1') && !raw.includes('GET /api/') && !raw.includes('POST /api/');
-        });
-
-        const incoming = filteredRaw.map(log => {
-          const raw = log.message || log.event || '';
-          if (raw.includes(' | ')) {
-            const parts = raw.split(' | ');
-            if (parts.length >= 4) {
-              const tsFull = parts[0].trim();
-              const timeOnly = tsFull.includes(' ') ? tsFull.split(' ')[1] : tsFull;
-              const lvl = parts[1].trim().toUpperCase();
-              const thread = parts[2].trim();
-              const task = parts[3].trim();
-              
-              let pid = 'PID=-';
-              let remainder = '';
-
-              if (parts.length >= 5 && parts[4].trim().startsWith('PID=')) {
-                pid = parts[4].trim();
-                remainder = parts.slice(5).join(' | ').trim();
-              } else if (parts.length >= 5) {
-                remainder = parts.slice(4).join(' | ').trim();
-                // Détecter un PID dans remainder si présent
-                const mPid = remainder.match(/PID[ =:]+([0-9]+)/i);
-                if (mPid) pid = `PID=${mPid[1]}`;
-              }
-
-              // Nettoyer les dictionnaires Python bruts dans les descriptions
-              if (remainder.includes("{'") || remainder.includes('{"')) {
-                const typeMatch = remainder.match(/(HIGH_[A-Z]+|NOT_WHITELISTED|SUSPICIOUS_PATH|EXCESSIVE_CHILDREN|ROOT_PROCESS)/);
-                const reasonMatch = remainder.match(/'reason':\s*'([^']+)'/) || remainder.match(/"reason":\s*"([^"]+)"/);
-                if (typeMatch && reasonMatch) {
-                  remainder = `${typeMatch[1]} : ${reasonMatch[1]}`;
-                } else if (typeMatch) {
-                  remainder = typeMatch[1];
-                }
-              }
-
-              if (!remainder) remainder = `${task} actif`;
-
-              const retMatch = remainder.match(/returncode=([0-9\-]+)/);
-              const retVal = retMatch ? retMatch[1] : (remainder.includes('terminated') ? '-15 (SIGTERM)' : 'N/A');
-              const finalLvl = (remainder.includes('HIGH_CPU') || remainder.includes('HIGH_MEMORY') || remainder.includes('EXCESSIVE_CHILDREN') || lvl.includes('WARN')) ? 'WARNING' : ((lvl.includes('ERR') || remainder.includes('Timeout')) ? 'ERROR' : (lvl.includes('CRIT') ? 'CRITICAL' : lvl));
-
-              return {
-                time: timeOnly.substring(0, 8),
-                level: finalLvl,
-                thread: thread,
-                task: task,
-                pid: pid,
-                msg: remainder,
-                details: {
-                  debut: `${timeOnly.substring(0, 8)} · ${task === 'RestartPolicy' ? 'RestartPolicy' : remainder}`,
-                  fin: remainder.includes('Max restarts') ? 'Arrêt définitif' : (remainder.includes('Restart scheduled') ? 'En attente (délai 2.0s)' : (remainder.includes('terminated') ? `${timeOnly.substring(0, 8)} · Process terminated` : 'En cours')),
-                  erreur: remainder.includes('Max restarts') ? 'Plafond maximal atteint (3/3)' : (remainder.includes('Restart scheduled') ? 'Planification' : ((finalLvl.includes('ERR') || finalLvl.includes('CRIT')) ? remainder : (finalLvl.includes('WARN') ? remainder : 'Aucune'))),
-                  returncode: remainder.includes('Max restarts') ? 'BLOCKED' : (remainder.includes('Restart scheduled') ? 'En attente' : retVal)
-                }
-              };
-            }
-          }
-
-          const tsRaw = String(log.timestamp || '');
-          const time = tsRaw.includes('T') ? tsRaw.split('T')[1].substring(0, 8) : (tsRaw.includes(' ') ? tsRaw.split(' ')[1].substring(0, 8) : (tsRaw.substring(0, 8) || new Date().toLocaleTimeString()));
-          const lvl = (log.level || 'INFO').toUpperCase();
-          return {
-            time: time,
-            level: lvl,
-            thread: 'Thread-2',
-            task: 'ProcessGuard',
-            pid: 'PID=2458',
-            msg: raw,
-            details: {
-              debut: `${time} · Démarrage`,
-              fin: 'En cours',
-              erreur: lvl.includes('ERR') || lvl.includes('CRIT') ? raw : 'Aucune',
-              returncode: 'N/A'
-            }
-          };
-        });
-
-        if (incoming.length === 0) {
-          parsedLogItems = [...DEMO_LOG_ITEMS];
-        } else {
-          parsedLogItems = incoming;
-        }
-      } else {
-        parsedLogItems = [...DEMO_LOG_ITEMS];
-      }
-    } catch (_) {
-      parsedLogItems = [...DEMO_LOG_ITEMS];
-    }
-    renderLogItems();
-  }
-
   // Chargement des alertes réelles dans la Vue Sécurité (View 5)
   const securityAlertsGrid = document.getElementById('securityAlertsGrid');
   async function loadSecurityView() {
@@ -1042,12 +914,12 @@ document.addEventListener('DOMContentLoaded', () => {
         securityAlertsGrid.innerHTML = `
           <div class="sec-alert-card" style="border-left: 4px solid #10b981; grid-column: 1 / -1;">
             <div class="sec-alert-title">
-              <span>🛡️ Intégrité Système &amp; Sécurité</span>
+              <span>Intégrité Système &amp; Sécurité</span>
               <span class="status-safe">Sécurisé</span>
             </div>
             <div class="sec-alert-desc">
               Tous les processus supervisés respectent les politiques de sécurité.
-              ${auditAlert ? '<br><small style="color:#10b981">✓ Audit continu actif — Surveillance des privilèges et ressources</small>' : ''}
+              ${auditAlert ? '<br><small style="color:#10b981">[OK] Audit continu actif — Surveillance des privilèges et ressources</small>' : ''}
             </div>
           </div>
         `;
@@ -1104,7 +976,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (btn) btn.textContent = 'Arrêt en cours...';
         await API.stopDemoFleet();
         if (btn) {
-          btn.textContent = '🚀 Lancer Démo';
+          btn.textContent = 'Lancer Démo';
           btn.style.background = '#4DD9E8';
           btn.style.color = '#072D69';
         }
@@ -1112,7 +984,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (btn) btn.textContent = 'Démarrage...';
         await API.startDemoFleet();
         if (btn) {
-          btn.textContent = '⏹️ Arrêter Démo';
+          btn.textContent = 'Arrêter Démo';
           btn.style.background = '#f43f5e';
           btn.style.color = '#ffffff';
         }

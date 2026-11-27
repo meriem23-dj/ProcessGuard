@@ -282,7 +282,7 @@
                   <span>Arbre des Processus (Hiérarchie Parent-Enfant)</span>
                 </div>
                 <div style="display:flex;align-items:center;gap:0.5rem;">
-                  <button id="btnToggleDemoFleet" onclick="window.toggleDemoFleet()" style="background:#4DD9E8;color:#072D69;border:none;border-radius:20px;padding:0.3rem 0.8rem;font-weight:700;font-size:0.75rem;cursor:pointer;transition:all 0.2s;" title="Démarrer / Arrêter les processus réels de test">🚀 Lancer Démo</button>
+                  <button id="btnToggleDemoFleet" onclick="window.toggleDemoFleet()" style="background:#4DD9E8;color:#072D69;border:none;border-radius:20px;padding:0.3rem 0.8rem;font-weight:700;font-size:0.75rem;cursor:pointer;transition:all 0.2s;" title="Démarrer / Arrêter les processus réels de test">Lancer Démo</button>
                 </div>
               </div>
 
@@ -335,13 +335,6 @@
                     <span class="policy-detail">CPU max 80% | RAM max 1.0 GB</span>
                   </div>
                   <span class="policy-val">SURVEILLANCE</span>
-                </div>
-                <div class="policy-item">
-                  <div class="policy-item-left">
-                    <span class="policy-name">Empreinte Binaire (D07)</span>
-                    <span class="policy-detail">Intégrité contre altération</span>
-                  </div>
-                  <span class="policy-val">SHA-256</span>
                 </div>
               </div>
             </div>
@@ -420,18 +413,17 @@
                 <tr>
                   <th>Binaire autorisé</th>
                   <th>Chemin système / Exécutable</th>
-                  <th>Validation Empreinte</th>
                   <th>Statut</th>
                 </tr>
               </thead>
               <tbody>
-                <tr><td><b>python3</b></td><td><code>/usr/bin/python3</code></td><td>SHA-256 Validé</td><td><span class="status-safe">Autorisé</span></td></tr>
-                <tr><td><b>nginx</b></td><td><code>/usr/sbin/nginx</code></td><td>SHA-256 Validé</td><td><span class="status-safe">Autorisé</span></td></tr>
-                <tr><td><b>postgres</b></td><td><code>/usr/bin/postgres</code></td><td>SHA-256 Validé</td><td><span class="status-safe">Autorisé</span></td></tr>
-                <tr><td><b>node</b></td><td><code>/usr/bin/node</code></td><td>SHA-256 Validé</td><td><span class="status-safe">Autorisé</span></td></tr>
-                <tr><td><b>redis-server</b></td><td><code>/usr/bin/redis-server</code></td><td>SHA-256 Validé</td><td><span class="status-safe">Autorisé</span></td></tr>
-                <tr><td><b>python.exe</b></td><td><code>Windows Host Executable</code></td><td>SHA-256 Validé</td><td><span class="status-safe">Autorisé</span></td></tr>
-                <tr><td><b>electron.exe</b></td><td><code>Frontend Runtime</code></td><td>SHA-256 Validé</td><td><span class="status-safe">Autorisé</span></td></tr>
+                <tr><td><b>python3</b></td><td><code>/usr/bin/python3</code></td><td><span class="status-safe">Autorisé</span></td></tr>
+                <tr><td><b>nginx</b></td><td><code>/usr/sbin/nginx</code></td><td><span class="status-safe">Autorisé</span></td></tr>
+                <tr><td><b>postgres</b></td><td><code>/usr/bin/postgres</code></td><td><span class="status-safe">Autorisé</span></td></tr>
+                <tr><td><b>node</b></td><td><code>/usr/bin/node</code></td><td><span class="status-safe">Autorisé</span></td></tr>
+                <tr><td><b>redis-server</b></td><td><code>/usr/bin/redis-server</code></td><td><span class="status-safe">Autorisé</span></td></tr>
+                <tr><td><b>python.exe</b></td><td><code>Windows Host Executable</code></td><td><span class="status-safe">Autorisé</span></td></tr>
+                <tr><td><b>electron.exe</b></td><td><code>Frontend Runtime</code></td><td><span class="status-safe">Autorisé</span></td></tr>
               </tbody>
             </table>
           </div>
@@ -476,7 +468,7 @@
             </div>
           </div>
 
-          <!-- KPI ROW (4 cards matching screenshot) -->
+          <!-- Cartes de synthèse par niveau de log -->
           <section class="kpi-row" style="margin-bottom: 1.5rem;">
             <!-- Card 1: INFO -->
             <div class="kpi-card log-kpi-card">
@@ -557,7 +549,7 @@
         </div>
 
         <!-- ==============================================================
-             VUE 5 : SECURITY (Alertes & Matrice D01-D07)
+             VUE 5 : SECURITY (Alertes & Matrice D01-D06)
              ============================================================== -->
         <div id="view-security" class="view-panel">
           <!-- Alertes actives générées dynamiquement -->
@@ -573,7 +565,7 @@
             </div>
           </div>
 
-          <!-- Matrice D01-D07 du projet -->
+          <!-- Matrice D01-D06 du projet -->
           <div class="proc-card">
             <div class="proc-card-top">
               <span class="title">Modules de détection de sécurité (Syllabus)</span>
@@ -589,7 +581,6 @@
                 <tr><td><b>D03/D04</b></td><td>Zombies et orphelins</td><td><code>process_tree.py</code></td><td><span class="status-safe">Actif</span></td></tr>
                 <tr><td><b>D05</b></td><td>Création excessive d'enfants</td><td><code>resource_monitor.py</code></td><td><span class="status-safe">Actif</span></td></tr>
                 <tr><td><b>D06</b></td><td>Redémarrages anormaux</td><td><code>restart_policy.py</code></td><td><span class="status-safe">Actif</span></td></tr>
-                <tr><td><b>D07</b></td><td>Exécutable modifié après autorisation</td><td><code>hash_verifier.py</code></td><td><span class="status-safe">Actif</span></td></tr>
               </tbody>
             </table>
           </div>

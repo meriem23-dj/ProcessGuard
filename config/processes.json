@@ -13,7 +13,6 @@
 
   "security": {
     "whitelist_enabled": true,
-    "verify_hash": false,
     "suspicious_paths": [
       "/tmp",
       "/dev/shm"

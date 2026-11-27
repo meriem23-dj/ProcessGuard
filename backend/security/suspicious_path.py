@@ -5,10 +5,9 @@ Identifie les exécutables situés dans des répertoires sensibles ou temporaire
 Résout les chemins avec Path.resolve() pour démasquer les liens symboliques et contournements.
 """
 
-import os
 from pathlib import Path
 import sys
-from typing import Any, Iterable, List, Optional, Set, Tuple, Union
+from typing import Any, Iterable, List, Optional, Tuple, Union
 
 # Accès aux modules du projet
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
@@ -46,58 +45,14 @@ def is_suspicious(
     suspicious_dirs: Optional[Iterable[Union[str, Path]]] = None,
 ) -> bool:
     """
-    Détermine si un chemin d'exécutable est suspect en vérifiant s'il réside
-    ou pointe vers un répertoire sensible (par défaut : /tmp, /dev/shm, /var/tmp).
-
-    Résout systématiquement les chemins avec Path.resolve() pour neutraliser
-    les liens symboliques (*symlinks*) pointant vers des répertoires temporaires.
-
-    Vérifie également l'origine de l'exécutable pour bloquer les symlinks
-    situés dans un dossier suspect pointant vers un binaire système légitime.
+    Détermine si un chemin d'exécutable réside ou pointe vers un répertoire sensible
+    (par défaut : /tmp, /dev/shm, /var/tmp), en résolvant les liens symboliques.
 
     :param path: Chemin du fichier exécutable à analyser.
     :param suspicious_dirs: Liste optionnelle de répertoires suspects (utilise DEFAULT_SUSPICIOUS_PATHS si None).
     :return: True si le chemin est jugé suspect, False sinon.
     """
-    if not path:
-        return False
-
-    raw_dirs = suspicious_dirs if suspicious_dirs is not None else DEFAULT_SUSPICIOUS_PATHS
-    target_path = Path(path)
-
-    # 1. Résolution complète des liens symboliques avec Path.resolve()
-    try:
-        resolved_path = target_path.resolve()
-    except Exception:
-        resolved_path = target_path.absolute()
-
-    # Normalisation chaîne POSIX pour portabilité multi-plateforme (ex: tests Windows)
-    path_posix = str(path).replace("\\", "/").rstrip("/")
-
-    for s_dir in raw_dirs:
-        if not s_dir:
-            continue
-
-        s_path = Path(s_dir)
-        try:
-            resolved_s = s_path.resolve()
-        except Exception:
-            resolved_s = s_path.absolute()
-
-        # A. Contrôle du chemin résolu (détecte un symlink externe pointant vers /tmp ou /dev/shm)
-        if _check_relative(resolved_path, resolved_s):
-            return True
-
-        # B. Contrôle du chemin d'origine non résolu (détecte un binaire lancé depuis /tmp)
-        if _check_relative(target_path, s_path) or _check_relative(target_path.absolute(), resolved_s):
-            return True
-
-        # C. Contrôle textuel POSIX pour robustesse sous Windows
-        s_posix = str(s_dir).replace("\\", "/").rstrip("/")
-        if path_posix == s_posix or path_posix.startswith(s_posix + "/"):
-            return True
-
-    return False
+    return get_suspicious_directory(path, suspicious_dirs) is not None
 
 
 def get_suspicious_directory(
@@ -134,7 +89,11 @@ def get_suspicious_directory(
         except Exception:
             resolved_s = s_path.absolute()
 
-        if _check_relative(resolved_path, resolved_s) or _check_relative(target_path, s_path):
+        if (
+            _check_relative(resolved_path, resolved_s)
+            or _check_relative(target_path, s_path)
+            or _check_relative(target_path.absolute(), resolved_s)
+        ):
             return str(s_dir)
 
         s_posix = str(s_dir).replace("\\", "/").rstrip("/")

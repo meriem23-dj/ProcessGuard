@@ -16,7 +16,7 @@
         <div class="landing-left">
           <!-- Brand -->
           <div class="brand">
-            <!-- ShieldLogo SVG (exact copy from ShieldLogo.tsx) -->
+            <!-- Logo bouclier ProcessGuard -->
             <svg class="brand-icon" viewBox="0 0 40 40" fill="none">
               <path d="M20 3 6 8v11c0 9 6 15 14 18 8-3 14-9 14-18V8L20 3Z" fill="rgba(77,217,232,.2)" stroke="#4DD9E8" stroke-width="2"/>
               <g stroke="#4DD9E8" stroke-width="1.6">
@@ -59,10 +59,10 @@
           </div>
         </div>
 
-        <!-- RIGHT COLUMN – video -->
+        <!-- Colonne droite : animation d'accueil -->
         <div class="landing-media">
           <video
-            src="29b8681c-3eba-4f4c-9f15-0a81512c81ea.mp4"
+            src="mascot.mp4"
             aria-label="Mascotte bouclier ProcessGuard"
             autoplay muted loop playsinline>
           </video>
@@ -73,7 +73,7 @@
   </main>
 
   <script>
-    /* ---- Slide-to-enter logic (matches React pointer events) ---- */
+    /* Gestion du curseur de déverrouillage (glisser pour entrer) */
     const track = document.getElementById('sliderTrack');
     const thumb = document.getElementById('sliderThumb');
     const fill  = document.getElementById('sliderFill');

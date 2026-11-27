@@ -4,7 +4,7 @@ Définit et évalue les seuils limites de consommation CPU, mémoire RAM et nomb
 Détecte les violations de seuils et les transmet à AnomalyDetector et EventQueue.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import json
 from pathlib import Path
 import sys
@@ -16,7 +16,6 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from backend.utils.constants import (
-    DEFAULT_POLL_INTERVAL_S,
     EXCESSIVE_CHILDREN,
     EventSeverity,
     HIGH_CPU,

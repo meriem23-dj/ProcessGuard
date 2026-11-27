@@ -3,8 +3,6 @@ Routes API pour la configuration et les politiques de supervision.
 """
 
 from flask import Blueprint, jsonify, request
-from pathlib import Path
-import json
 
 from backend.utils.logger import get_logger
 

@@ -5,11 +5,7 @@ de façon non-bloquante et thread-safe au moyen de tampons circulaires (deque).
 """
 
 from collections import deque
-import io
-import subprocess
-import sys
 import threading
-import time
 from typing import Any, IO, List, Optional
 
 
@@ -120,70 +116,3 @@ class OutputCollector:
             self.stdout.clear()
             self.stderr.clear()
 
-
-if __name__ == "__main__":
-    print("=== Test du module OutputCollector ===")
-
-    # 1. Test avec un sous-processus écrivant sur stdout et stderr
-    script = (
-        "import sys\n"
-        "print('Ligne 1 stdout', flush=True)\n"
-        "sys.stderr.write('Erreur 1 stderr\\n')\n"
-        "sys.stderr.flush()\n"
-        "print('Ligne 2 stdout', flush=True)\n"
-        "sys.stderr.write('Erreur 2 stderr\\n')\n"
-        "sys.stderr.flush()\n"
-    )
-
-    t0 = time.time()
-    proc = subprocess.Popen(
-        [sys.executable, "-c", script],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-
-    collector = OutputCollector(max_lines=1000)
-    collector.start(proc)
-
-    # 2. Vérification que start() est non-bloquant (< 100ms)
-    elapsed = time.time() - t0
-    print(f"[OK] start() est non-bloquant (durée : {elapsed * 1000:.2f} ms)")
-    assert elapsed < 0.5, "start() ne doit pas bloquer le thread principal !"
-
-    # Attente de la fin du processus
-    proc.wait(timeout=3.0)
-    time.sleep(0.1)  # Laisser le temps aux threads de vider le buffer
-
-    # 3. Récupération des flux
-    stdout_lines = collector.get_output("stdout")
-    stderr_lines = collector.get_output("stderr")
-
-    print(f"[OK] Lignes stdout capturées ({len(stdout_lines)}) : {stdout_lines}")
-    print(f"[OK] Lignes stderr capturées ({len(stderr_lines)}) : {stderr_lines}")
-
-    assert "Ligne 1 stdout" in stdout_lines
-    assert "Ligne 2 stdout" in stdout_lines
-    assert "Erreur 1 stderr" in stderr_lines
-    assert "Erreur 2 stderr" in stderr_lines
-
-    # 4. Vérification de la gestion d'un nom de flux invalide
-    try:
-        collector.get_output("invalid_stream")
-        assert False, "Devrait lever ValueError pour un nom de flux invalide"
-    except ValueError as e:
-        print(f"[OK] Nom de flux invalide correctement rejeté : {e}")
-
-    # 5. Vérification de la conservation stricte des 1000 derniers messages (limite deque maxlen)
-    print("\n--- Test du buffer circulaire (génération de 1200 lignes) ---")
-    for i in range(1200):
-        with collector._lock:
-            collector.stdout.append(f"message_{i}")
-
-    retained = collector.get_output("stdout")
-    print(f"[OK] Nombre de messages conservés : {len(retained)} (max_lines={collector.max_lines})")
-    assert len(retained) == 1000, "Le buffer doit contenir exactement 1000 lignes"
-    assert retained[0] == "message_200", "Les 200 premiers messages doivent avoir été purgés"
-    assert retained[-1] == "message_1199", "Le dernier message doit être le plus récent"
-
-    print("\n[SUCCÈS] Tous les tests de OutputCollector sont validés avec succès !")

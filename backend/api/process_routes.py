@@ -4,6 +4,9 @@ Permet de lister, démarrer, arrêter, redémarrer et tuer des processus.
 """
 
 import os
+from pathlib import Path
+import signal
+import sys
 from flask import Blueprint, jsonify, request
 import psutil
 
@@ -72,12 +75,29 @@ def get_process_details(pid: int):
         return jsonify({"success": False, "error": f"Accès refusé pour le processus {pid}"}), 403
 
 
+def _is_node_alert(node: dict, anomaly_pids: set, check_resolved_pg: bool = False) -> bool:
+    """Indique si un nœud de l'arbre doit être marqué en alerte."""
+    pid = node.get("pid")
+    if pid == os.getpid():
+        return False
+    if check_resolved_pg and str(node.get("name") or "").startswith("ProcessGuard"):
+        return False
+    raw_name = str(node.get("name") or "").lower()
+    status = str(node.get("status") or "").lower()
+    return bool(
+        node.get("alert")
+        or pid in anomaly_pids
+        or "unknown" in raw_name
+        or status == "zombie"
+    )
+
+
 def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 4, max_level2: int = 3) -> dict:
     """
-    Rend l'arbre SVG compact, lisible et pertinent pour la démonstration :
+    Rend l'arbre SVG compact et lisible pour la supervision :
     - Noms explicites pour chaque nœud (résolution cmdline unifiée).
-    - La racine (serveur ProcessGuard) est toujours bleue/sûre.
-    - Les processus en alerte (app_high_ram, etc.) sont priorisés et mis en évidence.
+    - La racine (serveur ProcessGuard) reste toujours sûre.
+    - Les processus en alerte sont priorisés et mis en évidence.
     """
     if not node:
         return node
@@ -86,22 +106,11 @@ def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 
         anomaly_pids = set()
 
     pid = node.get("pid")
-    my_pid = os.getpid()
-
-    # La racine ProcessGuard ne doit jamais être en alerte
-    if pid == my_pid:
+    if pid == os.getpid():
         node["name"] = "ProcessGuard"
         node["alert"] = False
     else:
-        name = str(node.get("name") or "").lower()
-        status = str(node.get("status") or "").lower()
-        is_alert = bool(
-            node.get("alert")
-            or pid in anomaly_pids
-            or "unknown" in name
-            or status == "zombie"
-        )
-        node["alert"] = is_alert
+        node["alert"] = _is_node_alert(node, anomaly_pids)
         node["name"] = resolve_process_name(pid, fallback_name=node.get("name"), short=True)
 
     raw_children = node.get("children") or []
@@ -114,28 +123,14 @@ def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 
     for c in raw_children:
         c_pid = c.get("pid")
         c_resolved_name = resolve_process_name(c_pid, fallback_name=c.get("name"), short=True)
-        c_status = str(c.get("status") or "").lower()
-        is_pg = c_resolved_name.startswith("ProcessGuard")
-        c_alert = bool(
-            not is_pg
-            and (
-                c.get("alert")
-                or c_pid in anomaly_pids
-                or "unknown" in str(c.get("name") or "").lower()
-                or c_status == "zombie"
-            )
-        )
-        c["alert"] = c_alert
+        # Vérifier sur le nom brut avant remplacement pour détecter 'unknown' tout en protégeant ProcessGuard
+        is_alert = _is_node_alert(c, anomaly_pids) and not c_resolved_name.startswith("ProcessGuard")
+        c["alert"] = is_alert
         c["name"] = c_resolved_name
         tagged_children.append(c)
 
     def has_alert_descendant(item: dict) -> bool:
-        if item.get("alert"):
-            return True
-        for sub in item.get("children") or []:
-            if has_alert_descendant(sub):
-                return True
-        return False
+        return bool(item.get("alert") or any(has_alert_descendant(sub) for sub in (item.get("children") or [])))
 
     def sort_key(item: dict):
         alert_score = 1000 if has_alert_descendant(item) else 0
@@ -149,15 +144,8 @@ def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 
     for child in selected_children:
         gc_list = child.get("children") or []
         for gc in gc_list:
-            gc_name = str(gc.get("name") or "").lower()
-            gc_status = str(gc.get("status") or "").lower()
             gc_pid = gc.get("pid")
-            gc["alert"] = bool(
-                gc.get("alert")
-                or gc_pid in anomaly_pids
-                or "unknown" in gc_name
-                or gc_status == "zombie"
-            )
+            gc["alert"] = _is_node_alert(gc, anomaly_pids)
             gc["name"] = resolve_process_name(gc_pid, fallback_name=gc.get("name"), short=True)
             gc["children"] = []
         gc_list.sort(key=lambda g: (100 if g.get("alert") else 0) + (g.get("cpu_percent") or 0), reverse=True)
@@ -240,7 +228,7 @@ def get_process_tree():
 
 @process_bp.route("/processes/<int:pid>/stop", methods=["POST"])
 def stop_process(pid: int):
-    """Envoie un signal d'arrêt gracieux (SIGTERM) au processus."""
+    """Envoie un signal d'arrêt gracieux (SIGTERM) au processus et à son groupe."""
     supervisor = get_supervisor()
     proc_name = resolve_process_name(pid)
     try:
@@ -248,8 +236,15 @@ def stop_process(pid: int):
             try:
                 proc = psutil.Process(pid)
                 proc_name = resolve_process_name(pid, proc=proc)
-                proc.terminate()
-                logger.info(f"Signal SIGTERM transmis avec succès au PID {pid}")
+                if sys.platform.startswith("linux") or os.name == "posix":
+                    try:
+                        pgid = os.getpgid(pid)
+                        os.killpg(pgid, signal.SIGTERM)
+                    except Exception:
+                        proc.terminate()
+                else:
+                    proc.terminate()
+                logger.info(f"Signal SIGTERM transmis avec succès au groupe du PID {pid}")
             except psutil.AccessDenied:
                 return jsonify({"success": False, "error": f"Droits insuffisants pour arrêter le PID {pid} (root requis)"}), 403
             except psutil.NoSuchProcess:
@@ -263,12 +258,54 @@ def stop_process(pid: int):
         {
             "pid": pid,
             "name": proc_name,
-            "reason": f"Signal SIGTERM (Arrêt gracieux) transmis par l'administrateur",
+            "reason": f"Signal SIGTERM (Arrêt gracieux) transmis au groupe de processus",
+            "returncode": -15,
             "severity": "INFO"
         }
     )
-    logger.info(f"Processus PID {pid} ({proc_name}) arrêté gracieusement.")
-    return jsonify({"success": True, "message": f"Signal SIGTERM envoyé au PID {pid} avec succès."})
+    logger.info(f"Processus PID {pid} ({proc_name}) arrêté gracieusement via SIGTERM.")
+    return jsonify({"success": True, "message": f"Signal SIGTERM envoyé au groupe du PID {pid} avec succès."})
+
+
+@process_bp.route("/processes/<int:pid>/interrupt", methods=["POST"])
+def interrupt_process(pid: int):
+    """Envoie un signal d'interruption (SIGINT) au groupe de processus (équivalent Ctrl+C)."""
+    supervisor = get_supervisor()
+    proc_name = resolve_process_name(pid)
+    try:
+        if psutil.pid_exists(pid):
+            try:
+                proc = psutil.Process(pid)
+                proc_name = resolve_process_name(pid, proc=proc)
+                if sys.platform.startswith("linux") or os.name == "posix":
+                    try:
+                        pgid = os.getpgid(pid)
+                        os.killpg(pgid, signal.SIGINT)
+                    except Exception:
+                        proc.send_signal(signal.SIGINT)
+                else:
+                    proc.terminate()
+                logger.info(f"Signal SIGINT transmis avec succès au groupe du PID {pid}")
+            except psutil.AccessDenied:
+                return jsonify({"success": False, "error": f"Droits insuffisants pour interrompre le PID {pid}"}), 403
+            except psutil.NoSuchProcess:
+                pass
+    except Exception as e:
+        logger.debug(f"psutil check exception pour PID {pid}: {e}")
+
+    supervisor.terminate_process(pid, force=False)
+    supervisor.events.publish(
+        "PROCESS_INTERRUPTED",
+        {
+            "pid": pid,
+            "name": proc_name,
+            "reason": "Signal SIGINT (Interruption utilisateur) transmis au groupe de processus",
+            "returncode": -2,
+            "severity": "INFO"
+        }
+    )
+    logger.info(f"Processus PID {pid} ({proc_name}) interrompu via SIGINT.")
+    return jsonify({"success": True, "message": f"Signal SIGINT envoyé au groupe du PID {pid} avec succès."})
 
 
 @process_bp.route("/processes/<int:pid>/restart", methods=["POST"])
@@ -379,9 +416,7 @@ def resume_process(pid: int):
 
 @process_bp.route("/demo/start", methods=["POST"])
 def start_demo_fleet():
-    """Démarre la flotte complète des processus réels de démonstration."""
-    import sys
-    from pathlib import Path
+    """Démarre la flotte complète des processus de démonstration."""
     supervisor = get_supervisor()
     pm = supervisor.process_manager
     demo_dir = Path(__file__).resolve().parent.parent.parent / "experiments" / "demo_apps"
@@ -412,6 +447,18 @@ def start_demo_fleet():
             "name": "Service Réseau Port 9999",
             "executable": sys.executable,
             "args": [str(demo_dir / "app_network_socket.py"), "9999", "300"],
+        },
+        {
+            "id": "app_suspicious_path",
+            "name": "Test Chemin Suspect (/tmp)",
+            "executable": sys.executable,
+            "args": [str(demo_dir / "app_suspicious_path.py")],
+        },
+        {
+            "id": "app_root_privilege",
+            "name": "Test Privilèges Root (SEC04)",
+            "executable": sys.executable,
+            "args": [str(demo_dir / "app_root_privilege.py"), "300"],
         }
     ]
 
@@ -431,7 +478,11 @@ def stop_demo_fleet():
     """Arrête proprement l'ensemble des processus de démonstration."""
     supervisor = get_supervisor()
     pm = supervisor.process_manager
-    for app_id in ["app_tree_master", "app_high_cpu", "app_high_ram", "app_network_socket"]:
+    demo_ids = [
+        "app_tree_master", "app_high_cpu", "app_high_ram", 
+        "app_network_socket", "app_suspicious_path", "app_root_privilege"
+    ]
+    for app_id in demo_ids:
         try:
             pm.stop(app_id, grace=1.0)
         except Exception:
@@ -444,7 +495,10 @@ def get_demo_status():
     """Vérifie si des processus de démo sont en cours d'exécution."""
     supervisor = get_supervisor()
     pm = supervisor.process_manager
-    demo_ids = {"app_tree_master", "app_high_cpu", "app_high_ram", "app_network_socket"}
+    demo_ids = {
+        "app_tree_master", "app_high_cpu", "app_high_ram", 
+        "app_network_socket", "app_suspicious_path", "app_root_privilege"
+    }
     active = [rec.id for rec in pm.list_all() if rec.id in demo_ids and rec.is_active()]
     return jsonify({"success": True, "running": len(active) > 0, "active_count": len(active), "active_ids": active})
 

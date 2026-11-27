@@ -7,7 +7,7 @@ from datetime import datetime
 import os
 from pathlib import Path
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 import psutil
 
@@ -56,7 +56,7 @@ class DashboardService:
         try:
             total_procs = len(psutil.pids())
         except Exception:
-            total_procs = 248
+            total_procs = 0
 
         terminated = getattr(self.supervisor, "terminated_pids", set())
         alerts = [

@@ -10,13 +10,12 @@ Gère la réaction automatisée aux incidents de sécurité et alertes :
 
 from datetime import datetime
 import json
-import os
 from pathlib import Path
 import signal
 import sys
 import threading
 import time
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Union
 
 import psutil
 

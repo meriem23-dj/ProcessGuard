@@ -8,7 +8,6 @@ avec escalade vers SIGKILL (kill -TERM / kill -KILL group).
 from datetime import datetime
 import os
 from pathlib import Path
-import signal
 import subprocess
 import sys
 import threading
@@ -26,7 +25,7 @@ from backend.core.process_state import ProcessState
 from backend.monitoring.process_identity import get_identity, same_process
 from backend.platform import linux_process
 from backend.security.process_whitelist import ProcessWhitelist
-from backend.utils.constants import NOT_WHITELISTED, PROCESS_STARTED, PROCESS_STOPPED
+from backend.utils.constants import PROCESS_STARTED, PROCESS_STOPPED
 from backend.utils.event_queue import EventQueue
 from backend.utils.logger import get_logger
 
@@ -391,88 +390,3 @@ class ProcessManager:
         for app_id in active_ids:
             self.stop(app_id, grace=grace)
 
-
-if __name__ == "__main__":
-    print("=== Test du ProcessManager ===")
-    from backend.utils.logger import setup_logging
-    setup_logging(level=10)
-
-    events = EventQueue()
-    pm = ProcessManager(events=events)
-    exp_dir = Path(__file__).resolve().parent.parent.parent / "experiments"
-
-    # 1. Test de démarrage et d'arrêt propre (demo_sleep.py)
-    print("\n--- 1. Test lancement et arrêt gracieux (demo_sleep) ---")
-    cfg_sleep = {
-        "id": "app_sleep",
-        "name": "Application Sleep",
-        "executable": sys.executable,
-        "args": [str(exp_dir / "demo_sleep.py"), "10"],
-    }
-    rec_sleep = pm.start(cfg_sleep)
-    print(f"[OK] Démarré : {rec_sleep.id} (PID={rec_sleep.pid}, État={rec_sleep.state.value})")
-    assert rec_sleep.is_active() is True
-
-    time.sleep(1.0)
-    # Récupération et vérification de get() et list_all()
-    assert pm.get("app_sleep") is not None
-    assert len(pm.list_all()) == 1
-
-    # Arrêt gracieux (grace=2s)
-    ok_stop = pm.stop("app_sleep", grace=2.0)
-    print(f"[OK] Arrêté : code={rec_sleep.return_code}, signal={rec_sleep.interpret_return_code()}")
-    assert ok_stop is True
-    assert rec_sleep.state == ProcessState.STOPPED
-
-    # 2. Test d'arrêt forcé avec escalade SIGKILL (demo_ignore_sigterm.py)
-    print("\n--- 2. Test escalade SIGKILL (demo_ignore_sigterm) ---")
-    cfg_ignore = {
-        "id": "app_rebel",
-        "name": "Application Rebelle",
-        "executable": sys.executable,
-        "args": [str(exp_dir / "demo_ignore_sigterm.py"), "15"],
-    }
-    rec_rebel = pm.start(cfg_ignore)
-    print(f"[OK] Processus rebelle démarré : PID={rec_rebel.pid}")
-    time.sleep(1.0)
-
-    # Demande d'arrêt avec court délai de grâce (1s) -> SIGKILL forcé
-    t_start = time.time()
-    pm.stop("app_rebel", grace=1.0)
-    t_duration = time.time() - t_start
-    print(f"[OK] Arrêt forcé après {t_duration:.2f}s (Code retour={rec_rebel.return_code})")
-    assert rec_rebel.state == ProcessState.STOPPED
-    assert t_duration < 5.0, "L'escalade vers SIGKILL doit s'effectuer rapidement"
-
-    # 3. Test avec des sous-processus enfants (demo_fork_children.py)
-    print("\n--- 3. Test arrêt d'un programme avec processus enfants (demo_fork_children) ---")
-    cfg_fork = {
-        "id": "app_parent",
-        "name": "Application Parent",
-        "executable": sys.executable,
-        "args": [str(exp_dir / "demo_fork_children.py"), "3", "10"],
-    }
-    rec_fork = pm.start(cfg_fork)
-    print(f"[OK] Parent démarré : PID={rec_fork.pid}")
-    time.sleep(1.5)  # Laisser le temps de forker les 3 enfants
-
-    # Vérification des sorties collectées
-    col = pm.get_collector("app_parent")
-    if col:
-        out = col.get_output("stdout")
-        print(f"[OK] Lignes capturées par OutputCollector ({len(out)}) :")
-        for line in out[:4]:
-            print(f"     {line}")
-
-    # Arrêt de tout le groupe (parent + enfants)
-    pm.stop("app_parent", grace=1.0)
-    print(f"[OK] Groupe d'enfants neutralisé avec succès (Code={rec_fork.return_code})")
-    assert rec_fork.state == ProcessState.STOPPED
-
-    # 4. Vérification de la file d'événements
-    drained_events = events.drain()
-    print(f"\n[OK] Événements publiés capturés dans EventQueue ({len(drained_events)}) :")
-    for ev in drained_events:
-        print(f"     -> {ev['type']} : {ev['data']}")
-
-    print("\n[SUCCÈS] Tous les tests du ProcessManager sont validés avec succès !")

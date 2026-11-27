@@ -10,7 +10,6 @@ import pytest
 
 from backend.core.process_manager import ProcessManager
 from backend.core.process_state import ProcessState
-from backend.utils.constants import PROCESS_STARTED, PROCESS_STOPPED
 from backend.utils.event_queue import EventQueue
 
 

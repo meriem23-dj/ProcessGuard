@@ -14,17 +14,6 @@ logger = get_logger("LogRoutes")
 log_bp = Blueprint("log_bp", __name__)
 
 
-def _format_event_time(ts) -> str:
-    """Convertit un timestamp float ou str en format HH:MM:SS lisible."""
-    if isinstance(ts, (int, float)):
-        return datetime.fromtimestamp(ts).strftime("%H:%M:%S")
-    if isinstance(ts, str):
-        if "T" in ts:
-            return ts.split("T")[1][:8]
-        return ts[:8]
-    return datetime.now().strftime("%H:%M:%S")
-
-
 @log_bp.route("/logs", methods=["GET"])
 def get_logs():
     """

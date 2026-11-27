@@ -5,9 +5,7 @@ Représente l'état en mémoire d'un processus supervisé par ProcessGuard.
 
 from dataclasses import dataclass, field
 from datetime import datetime
-import json
 import signal
-import sys
 from typing import Any, Dict, List, Optional
 
 from backend.core.process_state import ProcessState
@@ -112,61 +110,3 @@ class ProcessRecord:
         """Indique si le processus a terminé son cycle de vie."""
         return self.state.is_terminal()
 
-
-if __name__ == "__main__":
-    print("=== Test de ProcessRecord ===")
-
-    # 1. Création d'une instance avec valeurs initiales
-    record = ProcessRecord(
-        id="app1",
-        name="Application Test",
-        executable="/usr/bin/python3",
-        args=["worker.py", "--verbose"],
-        working_directory="/home/kali/project",
-    )
-    print(f"[OK] Record initialisé : {record.id} - État: {record.state.value}")
-
-    # 2. Simulation de démarrage
-    record.pid = 4512
-    record.state = ProcessState.RUNNING
-    record.started_at = datetime.now()
-    assert record.is_active() is True
-    print(f"[OK] Processus démarré : PID={record.pid}, is_active={record.is_active()}")
-
-    # 3. Test de traduction des codes de retour négatifs (signaux)
-    record.return_code = -15
-    print(f"[OK] Code -15 interprété : {record.interpret_return_code()} (attendu: SIGTERM)")
-    assert record.interpret_return_code() == "SIGTERM"
-
-    record.return_code = -9
-    print(f"[OK] Code -9 interprété : {record.interpret_return_code()} (attendu: SIGKILL)")
-    assert record.interpret_return_code() == "SIGKILL"
-
-    record.return_code = -2
-    print(f"[OK] Code -2 interprété : {record.interpret_return_code()} (attendu: SIGINT)")
-    assert record.interpret_return_code() == "SIGINT"
-
-    record.return_code = 0
-    print(f"[OK] Code 0 interprété : {record.interpret_return_code()} (attendu: SUCCESS)")
-    assert record.interpret_return_code() == "SUCCESS"
-
-    # 4. Simulation d'arrêt et sérialisation to_dict()
-    record.state = ProcessState.STOPPED
-    record.stopped_at = datetime.now()
-    record.return_code = -15
-
-    data_dict = record.to_dict()
-    print(f"\n[OK] Dictionnaire généré par to_dict() :\n{data_dict}")
-
-    # Vérification compatibilité JSON stricte
-    json_output = json.dumps(data_dict, indent=2)
-    print(f"\n[OK] JSON sérialisé avec succès :\n{json_output}")
-
-    # Vérifications des types dans le dictionnaire
-    assert isinstance(data_dict["state"], str)
-    assert data_dict["state"] == "STOPPED"
-    assert isinstance(data_dict["created_at"], str)
-    assert isinstance(data_dict["started_at"], str)
-    assert isinstance(data_dict["stopped_at"], str)
-    assert data_dict["exit_signal"] == "SIGTERM"
-    print("\n[SUCCÈS] Tous les tests de ProcessRecord sont validés !")

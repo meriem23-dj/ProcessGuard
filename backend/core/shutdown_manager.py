@@ -20,7 +20,7 @@ import subprocess
 import sys
 import threading
 import time
-from typing import List, Optional
+from typing import Optional
 
 # Accès aux modules du projet
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
@@ -200,74 +200,3 @@ def register_shutdown_handlers(manager, grace: float = 5.0) -> None:
     atexit.register(shutdown_all, manager, grace=grace)
     logger.debug("Gestionnaire atexit.register(shutdown_all) configuré.")
 
-
-if __name__ == "__main__":
-    print("=== Test du ShutdownManager ===")
-    from backend.core.process_manager import ProcessManager
-    from backend.utils.event_queue import EventQueue
-    from backend.utils.logger import setup_logging
-
-    setup_logging(level=10)
-    exp_dir = ROOT_DIR / "experiments"
-
-    events = EventQueue()
-    pm = ProcessManager(events=events)
-
-    # Enregistrement atexit et signaux
-    register_shutdown_handlers(pm, grace=2.0)
-
-    # 1. Test avec plusieurs processus hétérogènes :
-    #    - Processus normal (demo_sleep.py)
-    #    - Processus rebelle qui ignore SIGTERM (demo_ignore_sigterm.py)
-    #    - Processus avec enfants (demo_fork_children.py)
-    print("\n--- 1. Lancement de 3 processus de test ---")
-    cfg_normal = {
-        "id": "proc_normal",
-        "name": "Processus Normal",
-        "executable": sys.executable,
-        "args": [str(exp_dir / "demo_sleep.py"), "15"],
-    }
-    cfg_rebel = {
-        "id": "proc_rebel",
-        "name": "Processus Rebelle",
-        "executable": sys.executable,
-        "args": [str(exp_dir / "demo_ignore_sigterm.py"), "20"],
-    }
-    cfg_fork = {
-        "id": "proc_children",
-        "name": "Processus Enfants",
-        "executable": sys.executable,
-        "args": [str(exp_dir / "demo_fork_children.py"), "3", "15"],
-    }
-
-    pm.start(cfg_normal)
-    pm.start(cfg_rebel)
-    pm.start(cfg_fork)
-
-    print(f"[OK] 3 processus lancés. Actifs dans le superviseur : {len([r for r in pm.list_all() if r.is_active()])}")
-    time.sleep(1.0)  # Laisser le temps de démarrer et de forker
-
-    # 2. Exécution de shutdown_all avec délai de grâce de 1.5s
-    print("\n--- 2. Déclenchement de shutdown_all (grace=1.5s) ---")
-    t0 = time.time()
-    success = shutdown_all(pm, grace=1.5)
-    elapsed = time.time() - t0
-
-    print(f"[OK] shutdown_all terminé en {elapsed:.2f}s avec succès={success}")
-    assert success is True, "shutdown_all doit retourner True (tous les processus éteints)"
-    assert is_shutting_down() is True, "shutdown_flag doit être activé"
-
-    # 3. Vérification qu'aucun processus n'est encore actif
-    remaining = [r for r in pm.list_all() if r.is_active()]
-    assert len(remaining) == 0, "Aucun processus ne doit subsister actif"
-    print(f"[OK] Zéro processus actif restant ({len(remaining)}/3)")
-
-    # 4. Vérification que les nouveaux démarrages sont bloqués
-    print("\n--- 3. Vérification du blocage des nouveaux lancements ---")
-    try:
-        pm.start(cfg_normal)
-        assert False, "Le démarrage doit être refusé quand shutdown_flag est activé"
-    except RuntimeError as e:
-        print(f"[OK] Nouveau démarrage rejeté avec succès : {e}")
-
-    print("\n[SUCCÈS] Tous les tests du ShutdownManager sont validés avec succès !")

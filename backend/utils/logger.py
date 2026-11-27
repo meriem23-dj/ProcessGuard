@@ -6,6 +6,7 @@ et sécurisation des permissions sous Linux.
 
 import logging
 import os
+import re
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -41,7 +42,6 @@ class ProcessGuardFormatter(logging.Formatter):
 
         # Si le PID n'a pas été passé explicitement, tenter de le trouver dans le message existant
         if pid is None and "PID=" not in orig_msg:
-            import re
             m = re.search(r"\(?PID[ =:]+([0-9]+)\)?", orig_msg, re.IGNORECASE)
             if m:
                 pid = m.group(1)
@@ -156,27 +156,3 @@ def get_logger(name: Optional[str] = None) -> logging.Logger:
         setup_logging()
     return logging.getLogger(name)
 
-
-if __name__ == "__main__":
-    print("--- Test de la configuration du Logger ---")
-    
-    # Initialisation de la configuration des logs
-    setup_logging(level=logging.DEBUG)
-
-    # Récupération d'un logger de test via get_logger
-    logger = get_logger("TestLogger")
-
-    # Tests d'écriture des logs dans la console et dans le fichier
-    logger.debug("Ceci est un message de test DEBUG.")
-    logger.info("Ceci est un message de test INFO : ProcessGuard logger initialisé.")
-    logger.warning("Ceci est un message de test WARNING : Avertissement simulé.")
-    logger.error("Ceci est un message de test ERROR : Erreur simulée.")
-    logger.critical("Ceci est un message de test CRITICAL : Incident critique simulé.")
-
-    # Vérification de l'existence et contenu du fichier de log
-    default_log = Path(__file__).resolve().parent.parent / "logs" / "processguard.log"
-    if default_log.exists():
-        print(f"\n[SUCCÈS] Fichier de log créé : {default_log}")
-        print(f"[SUCCÈS] Taille du fichier : {default_log.stat().st_size} octets")
-    else:
-        print(f"\n[ÉCHEC] Le fichier de log n'a pas été trouvé à {default_log}")

@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import sys
 import threading
-from typing import Any, Dict, List, Optional
+from typing import Optional
 
 import psutil
 
@@ -18,7 +18,6 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from backend.core.process_manager import ProcessManager
-from backend.monitoring.process_tree import build_tree
 from backend.security.anomaly_detector import AnomalyDetector
 from backend.security.incident_manager import IncidentManager
 from backend.security.process_whitelist import ProcessWhitelist

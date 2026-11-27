@@ -7,13 +7,10 @@ Note d'architecture : Ce module est le SEUL endroit du projet autorisé à appel
 """
 
 import os
-import pathlib
 from pathlib import Path
 import signal
-import subprocess
 import sys
-import time
-from typing import List, Optional, Tuple, Union
+from typing import List, Optional
 
 # Le module 'resource' est propre aux systèmes Unix / Linux
 try:
@@ -205,65 +202,4 @@ def set_process_limits(
         logger.error(f"Erreur lors de l'application de resource.setrlimit() : {err}")
         return False
 
-
-if __name__ == "__main__":
-    print("=== Module Linux Process - ProcessGuard ===")
-    is_linux = sys.platform.startswith("linux")
-    print(f"Système d'exploitation détecté : {sys.platform} (Est Linux: {is_linux})")
-
-    if not is_linux:
-        print("\n[NOTE] Ce module utilise les primitives spécifiques du noyau Linux (/proc, os.killpg, resource).")
-        print("Sur un système non-Linux, les fonctions sont protégées et retournent des valeurs sécurisées.")
-        print("Pour les tests opérationnels complets, exécutez ce module sous Linux ou dans un conteneur Linux.")
-    else:
-        print("\n--- 1. Test du listage des PIDs via /proc ---")
-        pids = list_proc_pids()
-        print(f"[OK] Nombre de PIDs actifs trouvés dans /proc : {len(pids)}")
-        if pids:
-            print(f"[OK] Premiers PIDs : {pids[:5]}")
-
-        print("\n--- 2. Test de lecture de l'exécutable via /proc/<pid>/exe ---")
-        mon_pid = os.getpid()
-        exe_path = read_proc_exe(mon_pid)
-        print(f"[OK] Exécutable du processus actuel (PID {mon_pid}) : {exe_path}")
-
-        print("\n--- 3. Test de limitation des ressources (resource.setrlimit) ---")
-        # Exemple : limitation à 1024 descripteurs de fichiers
-        limit_ok = set_process_limits(max_open_files=1024)
-        print(f"[OK] Application de resource.setrlimit : {'Succès' if limit_ok else 'Échec'}")
-
-        print("\n--- 4. Test d'un groupe de processus et arrêt via PGID (kill -TERM -- -PGID) ---")
-        # Démarrage d'un groupe de test avec 'start_new_session=True' (nouveau PGID = PID)
-        proc = subprocess.Popen(
-            ["sleep", "30"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-        test_pid = proc.pid
-        test_pgid = os.getpgid(test_pid)
-        print(f"[OK] Processus de test lancé : PID={test_pid}, PGID={test_pgid}")
-
-        # Test de pause (SIGSTOP) et reprise (SIGCONT)
-        print("[TEST] Envoi de SIGSTOP pour geler le processus...")
-        send_signal(test_pid, SIGSTOP)
-        time.sleep(0.5)
-
-        print("[TEST] Envoi de SIGCONT pour relancer le processus...")
-        send_signal(test_pid, SIGCONT)
-        time.sleep(0.5)
-
-        # Arrêt du groupe complet via os.killpg() (équivalent à kill -TERM -- -PGID)
-        print(f"[TEST] Arrêt propre du groupe complet PGID={test_pgid} via SIGTERM (killpg)...")
-        kill_group(test_pgid, SIGTERM)
-
-        # Attente et vérification de la terminaison
-        proc.wait(timeout=2.0)
-        print(f"[SUCCÈS] Le groupe PGID={test_pgid} a été arrêté proprement avec le code : {proc.returncode}")
-
-        print("\n--- 5. Test de la gestion des erreurs (ProcessLookupError) ---")
-        # Tentative d'envoi de signal sur un PID qui n'existe plus
-        result = send_signal(test_pid, SIGTERM)
-        assert result is False, "send_signal doit retourner False sur un PID inexistant"
-        print("[SUCCÈS] ProcessLookupError gérée correctement sans planter.")
 

@@ -6,9 +6,7 @@ et l'identification des processus orphelins (réadoptés par le PID 1 sous Linux
 
 import os
 from pathlib import Path
-import subprocess
 import sys
-import time
 from typing import Any, Dict, List, Optional, Set, Union
 
 import psutil
@@ -18,7 +16,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from backend.monitoring.process_identity import get_identity, same_process
+from backend.monitoring.process_identity import get_identity
 from backend.utils.logger import get_logger
 
 logger = get_logger("ProcessTree")
@@ -225,62 +223,3 @@ def format_tree(tree: Optional[Dict[str, Any]], prefix: str = "", is_last: bool 
 
     return line
 
-
-if __name__ == "__main__":
-    print("=== Test du module process_tree ===")
-
-    # 1. Test de build_tree sur le processus Python courant
-    current_pid = os.getpid()
-    print(f"\n--- 1. Construction de l'arbre pour le processus courant (PID={current_pid}) ---")
-    tree = build_tree(current_pid)
-    assert tree is not None
-    assert tree["pid"] == current_pid
-    assert "children" in tree
-    print(f"[OK] Arbre construit avec succès. Racine : {tree['name']} (PID={tree['pid']})")
-
-    # 2. Test avec des processus enfants (demo_fork_children.py)
-    exp_dir = ROOT_DIR / "experiments"
-    fork_script = exp_dir / "demo_fork_children.py"
-
-    print("\n--- 2. Test de l'arborescence parent-enfants avec demo_fork_children ---")
-    proc_parent = subprocess.Popen(
-        [sys.executable, str(fork_script), "3", "5"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-    time.sleep(1.2)  # Laisser le temps aux enfants d'être créés
-
-    tree_fork = build_tree(proc_parent.pid)
-    assert tree_fork is not None
-    children_count = len(tree_fork["children"])
-    print(f"[OK] Enfants directs détectés dans l'arbre : {children_count}")
-
-    # Rendu visuel comparable à pstree / ps --forest
-    print("\nVisualisation arborescente (équivalent pstree / ps --forest) :")
-    print(format_tree(tree_fork))
-
-    assert children_count >= 1
-
-    # 3. Test de find_zombies()
-    print("--- 3. Test de détection des processus zombies (find_zombies) ---")
-    zombies_list = find_zombies()
-    print(f"[OK] Scan des zombies terminé : {len(zombies_list)} zombie(s) détecté(s) sur le système.")
-    assert isinstance(zombies_list, list)
-
-    # 4. Test de find_orphans()
-    print("\n--- 4. Test de détection des processus orphelins (find_orphans) ---")
-    orphans_list = find_orphans(supervised_pids=[proc_parent.pid])
-    print(f"[OK] Scan des orphelins supervisés terminé : {len(orphans_list)} orphelin(s) trouvé(s).")
-    assert isinstance(orphans_list, list)
-
-    # 5. Test sur PID inexistant (gestion d'erreur)
-    print("\n--- 5. Test de build_tree sur un PID inexistant ---")
-    ghost_tree = build_tree(99999999)
-    assert ghost_tree is None
-    print("[OK] PID inexistant géré proprement (retourne None sans exception)")
-
-    # Nettoyage
-    proc_parent.terminate()
-    proc_parent.wait(timeout=2.0)
-
-    print("\n[SUCCÈS] Tous les tests de process_tree sont validés avec succès !")

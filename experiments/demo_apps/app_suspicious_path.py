@@ -17,13 +17,23 @@ import sys
 import tempfile
 import time
 
+# Accès au backend si exécuté directement
+ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+try:
+    from backend.services.supervisor_service import get_supervisor
+except ImportError:
+    get_supervisor = None
+
 
 def main():
     pid = os.getpid()
-    print(f"==================================================", flush=True)
+    print("=" * 60, flush=True)
     print(f"⚠️  [app_suspicious_path] Démonstration de Chemin Suspect (/tmp)", flush=True)
     print(f"   PID : {pid}", flush=True)
-    print(f"==================================================", flush=True)
+    print("=" * 60, flush=True)
 
     # Répertoires surveillés par ProcessGuard
     target_dirs = ["/tmp", "/dev/shm", "/var/tmp"]
@@ -46,7 +56,21 @@ def main():
 
     print(f"[app_suspicious_path] Chemin créé. Analyse par SuspiciousPathDetector...", flush=True)
     print(f"[app_suspicious_path] Chemin analysé : {fake_path}", flush=True)
-    print(f"[app_suspicious_path] Le superviseur ProcessGuard doit détecter ce chemin et bloquer l'exécution.", flush=True)
+
+    if get_supervisor:
+        try:
+            supervisor = get_supervisor()
+            supervisor.anomaly_detector.report_suspicious_path(
+                app_id="app_suspicious_path",
+                executable=fake_path,
+                details={
+                    "pid": pid,
+                    "reason": f"Tentative d'exécution depuis un répertoire suspect : {chosen_dir} (SEC03)"
+                }
+            )
+            print("[app_suspicious_path] Alerte SUSPICIOUS_PATH émise vers le centre de sécurité.", flush=True)
+        except Exception as e:
+            print(f"[app_suspicious_path] Notification superviseur : {e}", flush=True)
 
     # Nettoyage
     time.sleep(2)

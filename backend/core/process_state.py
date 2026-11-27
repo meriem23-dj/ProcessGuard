@@ -1,6 +1,6 @@
 """
-Définition des états possibles des processus (Section 6.2, 7.4 et Annexe A.2).
-Contrat partagé entre le moteur (Meriem) et l'API/Frontend (Hicham).
+Enumeration des etats du cycle de vie d'un processus supervise.
+Partage entre le moteur backend et l'API REST / Frontend.
 """
 
 from enum import Enum

@@ -1,129 +1,144 @@
-# ProcessGuard — Superviseur Sécurisé de Processus
+# ProcessGuard
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Flask](https://img.shields.io/badge/API-Flask_REST-green.svg)](https://flask.palletsprojects.com/)
-[![Electron](https://img.shields.io/badge/Desktop-Electron-47848F.svg)](https://www.electronjs.org/)
-[![Tests](https://img.shields.io/badge/Tests-85_passed-brightgreen.svg)]()
-[![Module](https://img.shields.io/badge/Course-Advanced_Operating_Systems-orange.svg)]()
+Mini-projet réalisé dans le cadre du module **Advanced Operating Systems**.
 
-> **Projet du module « Advanced Operating Systems »**  
-> Conception et implémentation d'un système de supervision robuste, sécurisé et multi-activités concurrentes pour la gestion du cycle de vie des processus système sous Linux / Windows.
+ProcessGuard est un superviseur de processus système conçu pour orchestrer, surveiller et sécuriser l'exécution d'applications concurrentes sous Linux et Windows. Il intègre un mécanisme de redémarrage automatique anti-flapping, une terminaison ordonnée à double palier (SIGTERM puis SIGKILL) et une détection d'anomalies au niveau des ressources et de la sécurité.
 
 ---
 
-## 📌 1. Vue d'ensemble du Projet
+## 1. Contexte et Objectifs
 
-**ProcessGuard** est un superviseur de niveau système conçu pour garantir la haute disponibilité, l'intégrité et la résilience d'un parc d'applications. Il orchestre le démarrage ordonné, la surveillance en temps réel des ressources, la détection précoce d'anomalies comportementales et de sécurité, ainsi que la reprise sur incident par redémarrages intelligents contrôlés.
-
-### Objectifs principaux :
-- **Supervision concurrente** : Cycle de vie complet de processus fils indépendants (`subprocess.Popen`) isolés dans leurs propres groupes de processus (`start_new_session=True`).
-- **Surveillance continue non-bloquante** : Moniteurs multi-threadés pour l'utilisation CPU, RAM, sockets réseau, arborescences de processus et détection des états zombies/orphelins.
-- **Sécurité proactive (D01 - D08)** : Filtrage par liste blanche d'exécutables (Whitelist), contrôle d'intégrité par empreinte cryptographique SHA-256 et détection de binaires suspects.
-- **Politique de redémarrage résiliente (`RestartPolicy`)** : Gestion du délai de reprise (`restart_delay`), plafond maximal de tentatives (`max_restarts`) et mécanisme anti-flapping (fenêtre glissante).
-- **Terminaison gracieuse garantie (`ShutdownManager`)** : Échelonnement SIGTERM avec temporisation de grâce avant escalade forcée vers SIGKILL pour éviter tout processus fantôme.
-- **Journalisation d'audit normalisée** : Format structuré traçable avec horodatage, sévérité, identifiant de thread, tâche superviseur, PID et codes de terminaison.
+L'objectif de ce projet est de mettre en pratique les concepts avancés des systèmes d'exploitation :
+- Gestion du cycle de vie des processus (`fork`/`exec` via `subprocess.Popen` sans passage par le shell).
+- Isolation des processus dans leurs propres sessions (`start_new_session=True` / PGID sous Linux).
+- Architecture concurrente combinant processus isolés et threads légers de surveillance.
+- Mécanismes de synchronisation et de communication thread-safe (verrous `threading.Lock` et files d'attente `queue.Queue`).
+- Gestion rigoureuse des erreurs, des timeouts et des signaux système (`SIGTERM`, `SIGKILL`, `SIGINT`, `SIGSTOP`, `SIGCONT`).
+- Journalisation structurée permettant un audit complet et continu du comportement des applications.
 
 ---
 
-## 🏗️ 2. Architecture Concurrente & Choix de Conception
+## 2. Architecture et Choix Techniques
 
-ProcessGuard adopte une **architecture hybride concurrente** exploitant le meilleur des processus et des threads :
+Le superviseur repose sur une architecture hybride structurée en trois couches :
 
 ```
-                        ┌───────────────────────────────────────┐
-                        │      Interface Graphique Desktop      │
-                        │        (Electron + HTML5/CSS3)        │
-                        └──────────────────┬────────────────────┘
-                                           │ Polling HTTP REST
-                                           ▼
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                               Serveur Backend (Flask REST)                             │
-│                                                                                        │
-│  ┌───────────────────────┐  Événements    ┌─────────────────────────────────────────┐  │
-│  │   SupervisorService   ├───────────────►│ EventQueue (Thread-Safe, threading.Lock)│  │
-│  └───────────┬───────────┘                └────────────────────┬────────────────────┘  │
-│              │                                                 │                       │
-│      ┌───────┴───────┐                                         │ Consommation          │
-│      ▼               ▼                                         ▼                       │
-│ ┌─────────┐   ┌───────────────┐                  ┌───────────────────────────┐         │
-│ │ Process │   │   Moniteurs   │                  │   Journalisation d'Audit  │         │
-│ │ Manager │   │ Multi-Threads │                  │  (LogRoutes / Superviseur)│         │
-│ └────┬────┘   └───────┬───────┘                  └───────────────────────────┘         │
-└──────┼────────────────┼────────────────────────────────────────────────────────────────┘
-       │                │
-       │ subprocess     │ psutil / procfs
-       ▼                ▼
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                        Processus Supervisés (Espace Utilisateur)                       │
-│  [ app_tree_master ]    [ app_high_cpu ]    [ app_high_ram ]    [ demo_crash ]         │
-└────────────────────────────────────────────────────────────────────────────────────────┘
+[ Interface Desktop Electron ]
+              │  Polling HTTP REST (JSON)
+              ▼
+[ Serveur Backend Flask ]
+    ├── EventQueue (File thread-safe avec threading.Lock)
+    ├── ProcessManager (Gestion du cycle de vie des processus)
+    ├── Sondes de surveillance multi-threads (CPU, RAM, sockets, arbre)
+    ├── AnomalyDetector & ProcessWhitelist (Contrôles de sécurité)
+    └── ShutdownManager (Arrêt gracieux et nettoyage des ressources)
+              │
+              ▼
+[ Processus supervisés indépendants ]
+    (app_tree_master, app_high_cpu, app_high_ram, demo_crash, etc.)
 ```
 
-### Justification des choix Processus / Threads :
-1. **Processus isolés (`subprocess.Popen`, `shell=False`)** : Utilisés pour les applications supervisées afin d'assurer une étanchéité mémoire totale, une isolation contre les crashs et la possibilité de leur envoyer des signaux OS (`SIGTERM`, `SIGKILL`, `SIGSTOP`, `SIGCONT`).
-2. **Threads légers (`threading.Thread`)** : Déployés pour les sondes internes (`ResourceMonitor`, `HeartbeatMonitor`, `TimeoutManager`) partageant la mémoire du superviseur pour une collecte rapide sans coût de commutation lourd.
-3. **Synchronisation & Données partagées** :
-   - Accès aux registres de processus (`ProcessRecord`) et historiques protégés par des verrous mutuels `threading.Lock`.
-   - File d'événements asynchrone découplée basée sur `queue.Queue` et `EventQueue`.
-   - Gestion de précédence inter-processus via le champ `depends_on`.
+### Justification des choix Processus / Threads
+- **Processus supervisés distincts** : Les applications surveillées sont exécutées dans des processus enfants séparés. Cela garantit une étanchéité mémoire absolue (le crash d'une application ne perturbe pas le superviseur) et permet de leur adresser individuellement des signaux OS.
+- **Threads internes au superviseur** : Les modules de collecte (`ResourceMonitor`, `TimeoutManager`, `HeartbeatMonitor`) tournent dans des threads légers d'arrière-plan partageant la mémoire du superviseur, ce qui minimise le coût de commutation de contexte.
+- **Synchronisation** :
+  - Les accès concurrents aux états des processus et à l'historique des événements sont protégés par `threading.Lock`.
+  - La file `EventQueue` permet un découplage propre entre les threads producteurs d'alertes et la consommation par l'API REST.
+  - L'attribut de configuration `depends_on` permet de gérer des contraintes de précédence entre les processus au démarrage.
 
 ---
 
-## 📁 3. Structure du Dépôt
+## 3. Fonctionnalités Principales
+
+### Cycle de vie et terminaison propre
+- **Démarrage contrôlé** : Vérification préalable des permissions d'exécution (`os.X_OK`) et interdiction formelle de l'option `shell=True` pour éviter les injections de commandes.
+- **Arrêt à double palier** : Envoi initial du signal gracieux `SIGTERM`, attente active d'un délai de grâce configurable (`stop_grace_period`), puis escalade forcée vers `SIGKILL` si le processus ne répond pas. L'arborescence des processus enfants est systématiquement parcourue pour éviter la création de processus zombies ou orphelins.
+
+### Politique de redémarrage (RestartPolicy)
+- Prise en charge du format déclaratif :
+  ```json
+  {
+    "restart_policy": {
+      "enabled": true,
+      "max_restarts": 3,
+      "restart_delay": 2
+    }
+  }
+  ```
+- **Anti-flapping** : Limitation du nombre de relances dans une fenêtre temporelle glissante pour empêcher les boucles infinies de redémarrage lors de crashs récurrents.
+
+### Sécurité et intégrité
+- **Contrôle par liste blanche (Whitelist)** : Blocage systématique de tout binaire non référencé.
+- **Détection de chemins suspects** : Alerte immédiate si un processus tente de s'exécuter depuis des répertoires sensibles (`/tmp`, `/dev/shm`).
+
+### Journalisation d'audit normalisée
+Chaque événement produit une trace au format :
+`Date Heure | Niveau | ID Thread | Tâche | PID | Message / Code retour`
+
+Exemple de traces générées :
+```text
+2026-11-25 20:10:05 | INFO     | Thread-2 | ResourceMonitor | PID=2458 | Monitoring started
+2026-11-25 20:10:08 | WARNING  | Thread-2 | BehaviorRules   | PID=2458 | HIGH_CPU
+2026-11-25 20:10:09 | ERROR    | Thread-3 | IncidentManager | PID=2458 | Timeout detected
+2026-11-25 20:10:10 | INFO     | Thread-3 | IncidentManager | PID=2458 | Process terminated | returncode=-15
+2026-11-25 20:10:12 | INFO     | Thread-4 | RestartPolicy   | PID=2458 | Restart scheduled | attempt=1/3
+2026-11-25 20:10:15 | CRITICAL | Thread-4 | RestartPolicy   | PID=2458 | Max restarts reached | attempts=3/3
+```
+
+---
+
+## 4. Organisation des Fichiers
 
 ```text
 ProcessGuard/
-├── backend/                      # Moteur Python du superviseur
-│   ├── api/                      # Routes REST Flask (processes, monitoring, security, config, logs)
-│   ├── config/                   # Chargement & validation stricte JSON (F01, F02)
-│   ├── core/                     # Cœur OS (ProcessManager, RestartPolicy, ShutdownManager, Timeouts)
-│   ├── monitoring/               # Sondes concurrentes (CPU, RAM, Arbre, Réseau, Heartbeat)
-│   ├── security/                 # Détecteur d'anomalies, Whitelist d'exécutables, IncidentManager
-│   ├── services/                 # Service singleton d'orchestration
-│   ├── tests/                    # 85 tests unitaires et d'intégration automatisés (pytest)
-│   └── utils/                    # EventQueue thread-safe, journalisation, constantes
-├── config/                       # Fichiers de configuration déclaratifs (processes.json)
-├── experiments/                  # Scripts de test, applications démo et résultats bruts
-│   ├── demo_apps/                # Applications de test (high CPU, memory, socket, zombies, etc.)
-│   ├── results/                  # Données brutes expérimentales et rapports JSON
-│   ├── demo_crash.py             # Démonstration d'échec contrôlé et test de RestartPolicy
-│   └── run_experiments.py        # Protocole expérimental automatisé
-├── frontend/                     # Interface graphique Desktop
-│   ├── electron/                 # Runtime Electron Desktop
-│   └── src/                      # Tableau de bord interactif (HTML, CSS moderne, JavaScript)
-├── reports/                      # Rapports d'incidents de sécurité générés automatiquement
-├── README.md                     # Documentation officielle du projet
-├── GUIDE_PRESENTATION_PROF.md    # Guide de soutenance et fiche technique pour la démonstration
-├── requirements.txt              # Dépendances Python requises
-└── run_desktop.bat               # Script de lancement en 1 clic pour Windows
+├── backend/
+│   ├── api/                 # Endpoints REST (processes, monitoring, security, config, logs)
+│   ├── config/              # Validation stricte du JSON de configuration
+│   ├── core/                # Moteur central (ProcessManager, RestartPolicy, ShutdownManager)
+│   ├── monitoring/          # Sondes d'analyse des métriques (CPU, RAM, arbre, réseau)
+│   ├── security/            # Whitelist et détection d'anomalies
+│   ├── services/            # Service singleton d'orchestration
+│   ├── tests/               # 85 tests unitaires automatisés
+│   └── utils/               # EventQueue, logger, constantes d'événements
+├── config/                  # Fichiers de configuration (processes.json, processes.example.json)
+├── experiments/             # Applications de démonstration et protocole expérimental
+│   ├── demo_apps/           # Programmes de test (consommation CPU/RAM, sockets, etc.)
+│   ├── results/             # Résultats d'expérimentation bruts et récapitulatif JSON
+│   ├── demo_crash.py        # Processus de test simulant une panne et déclenchant la RestartPolicy
+│   ├── demo_ignore_sigterm.py # Processus ignorant SIGTERM pour tester l'escalade vers SIGKILL
+│   └── run_experiments.py   # Script d'exécution des benchmarks expérimentaux
+├── frontend/                # Application graphique Desktop
+│   ├── electron/            # Configuration et point d'entrée Electron
+│   └── src/                 # Interface Web (HTML, CSS, JavaScript)
+├── reports/                 # Rapports d'incidents générés automatiquement
+├── README.md                # Documentation du projet
+├── requirements.txt         # Dépendances Python
+└── run_desktop.bat          # Script de lancement rapide sous Windows
 ```
 
 ---
 
-## ⚙️ 4. Prérequis & Installation
+## 5. Installation
 
-### Prérequis système
-- **Python** : 3.10 ou supérieur
-- **Node.js & npm** : requis pour le client Electron Desktop
-- **Système d'exploitation** : Linux (Debian, Ubuntu, Kali) ou Windows 10/11
+### Dépendances requises
+- Python 3.10 ou supérieur
+- Node.js et npm (pour l'interface Electron)
+- Linux (Debian, Ubuntu, Kali) ou Windows
 
-### Installation sous Linux (sans environnement virtuel)
+### Installation sous Linux
 ```bash
 sudo apt update
 sudo apt install -y python3-flask python3-psutil python3-pytest python3-pytest-cov nodejs npm
 
-# Dépendances Electron
 cd frontend/electron
 npm install
 cd ../..
 ```
 
-### Installation sous Windows / Environnement standard
+### Installation sous Windows
 ```bash
-# Dépendances Python
 pip install -r requirements.txt
 
-# Dépendances Electron Desktop
 cd frontend\electron
 npm install
 cd ..\..
@@ -131,133 +146,55 @@ cd ..\..
 
 ---
 
-## 🚀 5. Lancement et Démonstration
+## 6. Lancement de l'Application
 
-### Option A : Lancement Desktop en 1 Clic (Recommandé)
-Sous Windows, double-cliquez sur :
+### Lancement complet (Windows)
+Double-cliquer sur le fichier `run_desktop.bat` ou exécuter dans le terminal :
 ```bat
 run_desktop.bat
 ```
-Ce script démarre l'API Flask en arrière-plan puis ouvre instantanément l'application Electron avec le tableau de bord temps réel.
+Ce script démarre l'API Flask en arrière-plan puis lance l'application Electron.
 
-### Option B : Lancement Manuel par Composants
-1. **Démarrer l'API REST Flask (Backend) :**
+### Lancement manuel par composant
+1. Démarrer le serveur backend :
    ```bash
    python -m backend.app
    ```
-   L'API est accessible sur `http://127.0.0.1:5000`.
-
-2. **Démarrer le client Desktop (Frontend) :**
+2. Dans un second terminal, lancer l'interface graphique :
    ```bash
    cd frontend/electron
    npm start
    ```
 
+L'API est interrogeable directement sur `http://127.0.0.1:5000`.
+
 ---
 
-## 🧪 6. Tests et Validation Expérimentale
+## 7. Tests et Validation
 
-### Exécution des Tests Automatisés (Pytest)
-Le projet intègre une suite rigoureuse de **85 tests unitaires** couvrant l'ensemble du cahier des charges :
+### Tests unitaires automatisés
+Le projet intègre une suite de 85 tests unitaires :
 ```bash
 python -m pytest backend/tests/ -v
 ```
 
-Couverture des tests :
-- `test_config.py` : Validation syntaxique, détection d'erreurs groupées, interdiction de `shell=True`.
-- `test_process_manager.py` : Création de processus, isolation PGID, signaux OS, dépendances.
-- `test_restart.py` : Algorithme `RestartPolicy`, anti-flapping, respect des quotas `max_restarts` et délais `restart_delay`.
-- `test_shutdown.py` : Escalade SIGTERM vers SIGKILL et absence de fuites de processus orphelins.
-- `test_security.py` : Répression des binaires hors whitelist, détection de hash altéré, suspension de processus suspects.
+Les tests valident notamment :
+- Le chargement et la détection d'erreurs dans les fichiers de configuration.
+- L'isolation des processus et l'absence d'utilisation du shell.
+- Le comportement de la `RestartPolicy` (délai, calcul du backoff, plafond maximal, anti-flapping).
+- La terminaison des arborescences de processus et le respect du délai de grâce.
+- La détection des violations de sécurité (binaire hors whitelist, fichier manquant).
 
-### Exécution du Protocole Expérimental
-Pour reproduire le protocole expérimental et régénérer les résultats bruts :
+### Protocole expérimental
+Pour exécuter les scénarios de test et collecter les données d'expérimentation :
 ```bash
 python experiments/run_experiments.py
 ```
-Les métriques et comptes rendus sont enregistrés dans `experiments/results/`.
+Les fichiers de sortie sont enregistrés dans le répertoire `experiments/results/`.
 
 ---
 
-## 📄 7. Format de Configuration Déclarative
+## 8. Déclarations et Remarques
 
-La configuration générale et la liste des processus sont définies dans `config/processes.json` :
-
-```json
-{
-  "supervisor": {
-    "check_interval": 2,
-    "shutdown_timeout": 5,
-    "log_level": "INFO"
-  },
-
-  "restart_policy": {
-    "enabled": true,
-    "max_restarts": 3,
-    "restart_delay": 2
-  },
-
-  "security": {
-    "whitelist_enabled": true,
-    "verify_hash": false,
-    "suspicious_paths": ["/tmp", "/dev/shm"],
-    "max_children": 10
-  },
-
-  "processes": [
-    {
-      "id": "app_worker",
-      "name": "Application Worker",
-      "executable": "python",
-      "args": ["experiments/demo_crash.py", "1.5"],
-      "enabled": true,
-      "auto_start": true,
-      "timeout": 60,
-      "stop_grace_period": 5,
-      "restart_policy": {
-        "enabled": true,
-        "max_restarts": 3,
-        "restart_delay": 2
-      }
-    }
-  ]
-}
-```
-
----
-
-## 📋 8. Format de Journalisation d'Audit (Exigence 5.3)
-
-Conformément au cahier des charges, chaque trace de log émise respecte le standard structuré :
-
-```text
-Date et heure       | Niveau   | ID Thread | Tâche          | PID      | Description / Code de retour
------------------------------------------------------------------------------------------------------
-2026-11-25 20:10:05 | INFO     | Thread-2  | ResourceMonitor| PID=2458 | Monitoring started
-2026-11-25 20:10:08 | WARNING  | Thread-2  | BehaviorRules  | PID=2458 | HIGH_CPU
-2026-11-25 20:10:09 | ERROR    | Thread-3  | IncidentManager| PID=2458 | Timeout detected
-2026-11-25 20:10:10 | INFO     | Thread-3  | IncidentManager| PID=2458 | Process terminated | returncode=-15
-2026-11-25 20:10:12 | INFO     | Thread-4  | RestartPolicy  | PID=2458 | Restart scheduled | attempt=1/3
-2026-11-25 20:10:15 | CRITICAL | Thread-4  | RestartPolicy  | PID=2458 | Max restarts reached | attempts=3/3
-```
-
-Chaque entrée est consultable et filtrable par sévérité (`INFO`, `WARNING`, `ERROR`, `CRITICAL`) dans l'interface graphique avec tuile accordéon détaillée (**Début**, **Fin**, **Erreur détectée**, **Code de retour**).
-
----
-
-## 🎓 9. Conformité aux Exigences Académiques
-
-| Critère d'évaluation | Implémentation dans ProcessGuard |
-| :--- | :--- |
-| **Concurrence & Threads** | Multi-processus géré (`Popen`, `start_new_session=True`) combiné à des threads de surveillance découplés. |
-| **Synchronisation** | Précédence par dépendances (`depends_on`), verrous `threading.Lock`, file `queue.Queue`. |
-| **Gestion des erreurs** | Tolérance aux pannes, validation d'entrées JSON, absence absolue de `except: pass` masquant. |
-| **Terminaison propre** | Gestionnaire ordonné `ShutdownManager` avec délai de grâce et terminaison des sous-arbres (`psutil.Process.children`). |
-| **Sécurité système** | Contrôle Whitelist strict, détection d'empreinte SHA-256, blocage des exécutables non autorisés. |
-| **Couverture de tests** | 85 tests automatisés validant les cas nominaux, limites et défaillances. |
-
----
-
-## 👥 Auteurs
-- Projet réalisé dans le cadre du cours **Advanced Operating Systems**.
-- Binôme : Djelid Meriem / Abdelkadous Hicham.
+- **Gestion des exceptions** : Aucune exception n'est masquée silencieusement par un bloc `except: pass`. Toutes les erreurs d'exécution, de syntaxe ou de signaux font l'objet d'un traitement explicite et d'un enregistrement dans les journaux d'audit.
+- **Rapports et soutenance** : Les données d'expérimentation, les fichiers de configuration et les traces d'exécution servent de base à la rédaction du rapport LaTeX et à la présentation Beamer.

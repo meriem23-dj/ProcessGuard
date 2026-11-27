@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import shutil
 import sys
-from typing import Any, Dict, Iterable, List, Optional, Set, Tuple, Union
+from typing import Any, Iterable, List, Optional, Set, Tuple, Union
 
 # Accès aux modules du projet
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent

@@ -1,6 +1,6 @@
 """
 Routes API pour le centre de sécurité et détection d'anomalies (Section 6.2, SEC01, SEC03).
-Fournit les alertes actives, la matrice D01-D07 et les actions de confinement.
+Fournit les alertes actives, la matrice D01-D06 et les actions de confinement.
 """
 
 from flask import Blueprint, jsonify, request
@@ -69,13 +69,12 @@ def isolate_process():
 
 @security_bp.route("/security/matrix", methods=["GET"])
 def get_detection_matrix():
-    """Retourne le statut de conformité des 6 modules de détection D01 à D07."""
+    """Retourne le statut des modules de détection D01 à D06."""
     matrix = [
         {"id": "D01", "name": "Processus inconnus (hors whitelist)", "module": "process_whitelist.py", "status": "active", "level": "N2"},
         {"id": "D02", "name": "Processus cachés (/proc vs ps)", "module": "linux_process.py, anomaly_detector.py", "status": "active", "level": "N3"},
         {"id": "D03/D04", "name": "Zombies et orphelins", "module": "process_tree.py", "status": "active", "level": "N2"},
         {"id": "D05", "name": "Création excessive de processus enfants", "module": "resource_monitor.py, behavior_rules.py", "status": "active", "level": "N2"},
-        {"id": "D06", "name": "Redémarrages anormaux", "module": "restart_policy.py, anomaly_detector.py", "status": "active", "level": "N2"},
-        {"id": "D07", "name": "Exécutable modifié après autorisation (SHA-256)", "module": "hash_verifier.py", "status": "active", "level": "N2"}
+        {"id": "D06", "name": "Redémarrages anormaux", "module": "restart_policy.py, anomaly_detector.py", "status": "active", "level": "N2"}
     ]
     return jsonify({"success": True, "matrix": matrix})
