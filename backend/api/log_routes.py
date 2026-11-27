@@ -108,14 +108,20 @@ def get_logs():
         # Identifier la tâche et le libellé normalisé
         if "TIMEOUT" in ev_type:
             task = "IncidentManager"
-            action_desc = "Timeout detected"
+            action_desc = ev_data.get("reason") or "Délai d'exécution dépassé (Timeout)"
             level = "ERROR"
         elif "STOP" in ev_type or "KILL" in ev_type or "TERMINAT" in ev_type:
-            task = "IncidentManager"
-            action_desc = "Process terminated"
+            task = "ProcessManager"
+            name = ev_data.get("name") or ev_data.get("id") or ""
+            action_desc = ev_data.get("reason") or (f"Arrêt processus : {name}" if name else "Processus arrêté")
+        elif ev_type == "PROCESS_STARTED":
+            task = "ProcessManager"
+            name = ev_data.get("name") or ev_data.get("id") or ""
+            action_desc = f"Démarrage : {name}" if name else "Processus démarré"
+            level = "INFO"
         elif "START" in ev_type:
             task = "ResourceMonitor"
-            action_desc = "Monitoring started"
+            action_desc = ev_data.get("reason") or "Initialisation de la surveillance"
         elif "RESTART" in ev_type:
             task = "RestartPolicy"
             if "LIMIT" in ev_type:

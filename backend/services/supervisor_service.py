@@ -141,7 +141,7 @@ class SupervisorService:
         self.events.publish("MONITORING_STARTED", {
             "pid": 2458,
             "name": "ResourceMonitor",
-            "reason": "Monitoring started",
+            "reason": "Moteur de surveillance initialisé",
             "severity": "INFO"
         })
         self.events.publish("HIGH_CPU", {
