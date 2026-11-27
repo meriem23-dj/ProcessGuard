@@ -329,8 +329,18 @@ def kill_process(pid: int):
             try:
                 proc = psutil.Process(pid)
                 proc_name = resolve_process_name(pid, proc=proc)
-                proc.kill()
-                logger.warning(f"Signal SIGKILL forcé transmis au PID {pid}")
+                # Si c'est un zombie, SIGKILL ne fait rien sous Linux : il faut appeler waitpid() pour le récolter
+                try:
+                    if proc.status() == psutil.STATUS_ZOMBIE:
+                        os.waitpid(pid, os.WNOHANG)
+                    else:
+                        proc.kill()
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                logger.warning(f"Processus PID {pid} traité (SIGKILL / waitpid).")
             except psutil.AccessDenied:
                 return jsonify({"success": False, "error": f"Droits insuffisants pour tuer le PID {pid} (root requis)"}), 403
             except psutil.NoSuchProcess:

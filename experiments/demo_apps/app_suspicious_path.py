@@ -72,8 +72,11 @@ def main():
         except Exception as e:
             print(f"[app_suspicious_path] Notification superviseur : {e}", flush=True)
 
-    # Nettoyage
-    time.sleep(2)
+    # Maintien en vie (300 secondes) pour observation en direct dans le Dashboard
+    duration = int(sys.argv[1]) if len(sys.argv) > 1 else 300
+    for _ in range(duration):
+        time.sleep(1)
+
     try:
         os.remove(fake_path)
         print(f"[app_suspicious_path] Fichier témoin nettoyé avec succès.", flush=True)

@@ -45,8 +45,11 @@ def main():
             print(f"   [Enfant] Adopté par sous-init (PID={new_ppid}).", flush=True)
 
         print(f"   [Enfant] ProcessGuard peut me repérer avec find_orphans() !", flush=True)
-        time.sleep(10)
-        print(f"   [Enfant] Fin de l'orphelin (PID={my_pid}).", flush=True)
+        # Maintien en vie (300 secondes) pour permettre l'observation en direct dans le Dashboard
+        duration = int(sys.argv[1]) if len(sys.argv) > 1 else 300
+        for _ in range(duration):
+            time.sleep(1)
+        print(f"   [Enfant] Fin normale de l'orphelin (PID={my_pid}).", flush=True)
         os._exit(0)
     else:
         # --- CODE DU PROCESSUS PÈRE ---

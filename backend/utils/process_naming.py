@@ -33,12 +33,6 @@ def resolve_process_name(pid: int, proc: Optional[psutil.Process] = None, fallba
             return fallback_name or f"proc_{pid}"
 
     try:
-        if p.status() == psutil.STATUS_ZOMBIE:
-            return "app_zombie" if short else "app_zombie (Zombie D03)"
-    except Exception:
-        pass
-
-    try:
         cmdline = " ".join(p.cmdline()).lower()
     except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
         cmdline = ""
@@ -60,10 +54,19 @@ def resolve_process_name(pid: int, proc: Optional[psutil.Process] = None, fallba
         return "app_orphan" if short else "app_orphan (Orphelin)"
     if "app_suspicious_path" in cmdline or "app_suspicious" in cmdline:
         return "app_suspicious" if short else "app_suspicious (/tmp)"
+    if "app_root_privilege" in cmdline or "app_root" in cmdline:
+        return "app_root" if short else "app_root (Root SEC04)"
     if "app_unauthorized" in cmdline:
         return "app_unauthorized"
     if "run_presentation" in cmdline:
         return "run_presentation"
+
+    # Vérification zombie uniquement si aucun nom applicatif spécifique n'a pu être identifié
+    try:
+        if p.status() == psutil.STATUS_ZOMBIE:
+            return fallback_name or ("app_zombie" if short else "app_zombie (Zombie D03)")
+    except Exception:
+        pass
 
     # 2. Hiérarchie app_tree_master (Workers et Tasks sous-jacents)
     if "task-2a" in cmdline:
