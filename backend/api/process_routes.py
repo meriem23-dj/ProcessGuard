@@ -459,6 +459,18 @@ def start_demo_fleet():
             "name": "Test Privilèges Root (SEC04)",
             "executable": sys.executable,
             "args": [str(demo_dir / "app_root_privilege.py"), "300"],
+        },
+        {
+            "id": "app_zombie_creator",
+            "name": "Générateur Zombie (D03)",
+            "executable": sys.executable,
+            "args": [str(demo_dir / "app_zombie_creator.py")],
+        },
+        {
+            "id": "app_orphan_creator",
+            "name": "Générateur Orphelin (D04)",
+            "executable": sys.executable,
+            "args": [str(demo_dir / "app_orphan_creator.py")],
         }
     ]
 
@@ -480,7 +492,8 @@ def stop_demo_fleet():
     pm = supervisor.process_manager
     demo_ids = [
         "app_tree_master", "app_high_cpu", "app_high_ram", 
-        "app_network_socket", "app_suspicious_path", "app_root_privilege"
+        "app_network_socket", "app_suspicious_path", "app_root_privilege",
+        "app_zombie_creator", "app_orphan_creator"
     ]
     for app_id in demo_ids:
         try:
@@ -497,7 +510,8 @@ def get_demo_status():
     pm = supervisor.process_manager
     demo_ids = {
         "app_tree_master", "app_high_cpu", "app_high_ram", 
-        "app_network_socket", "app_suspicious_path", "app_root_privilege"
+        "app_network_socket", "app_suspicious_path", "app_root_privilege",
+        "app_zombie_creator", "app_orphan_creator"
     }
     active = [rec.id for rec in pm.list_all() if rec.id in demo_ids and rec.is_active()]
     return jsonify({"success": True, "running": len(active) > 0, "active_count": len(active), "active_ids": active})

@@ -165,6 +165,8 @@ class DashboardService:
                     status_val, status_lbl = "suspended", "Suspendu (SIGSTOP)"
                 elif proc_status == "zombie":
                     status_val, status_lbl = "alert", "Zombie (D03)"
+                elif ppid == 1 and pid != 1 and ("orphan" in name.lower() or "orphan" in getattr(p, "name", lambda: "")().lower()):
+                    status_val, status_lbl = "alert", "Orphelin (D04)"
                 elif pid in anomaly_pids:
                     # Choisir le label selon le type d'anomalie
                     anom_types = {

@@ -33,6 +33,12 @@ def resolve_process_name(pid: int, proc: Optional[psutil.Process] = None, fallba
             return fallback_name or f"proc_{pid}"
 
     try:
+        if p.status() == psutil.STATUS_ZOMBIE:
+            return "app_zombie" if short else "app_zombie (Zombie D03)"
+    except Exception:
+        pass
+
+    try:
         cmdline = " ".join(p.cmdline()).lower()
     except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
         cmdline = ""
