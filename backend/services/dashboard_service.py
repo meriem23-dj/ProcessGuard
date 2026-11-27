@@ -3,10 +3,13 @@ Service d'agrégation de données pour le Dashboard ProcessGuard.
 Fournit les métriques consolidées, la charge hebdomadaire, l'arbre et les KPI.
 """
 
+from collections import deque
 from datetime import datetime
 import os
 from pathlib import Path
 import sys
+import threading
+import time
 from typing import Any, Dict, List
 
 import psutil
@@ -30,10 +33,52 @@ class DashboardService:
     # Cache CPU : {pid -> psutil.Process} pour mesures delta correctes
     _cpu_cache: Dict[int, psutil.Process] = {}
 
+    # -------------------------------------------------------------------------
+    # Historique glissant CPU / RAM (partagé entre toutes les instances)
+    # 60 points × 2 s = 2 minutes de données réelles
+    # -------------------------------------------------------------------------
+    _HISTORY_MAX = 60
+    _cpu_history: deque = deque(maxlen=60)
+    _ram_history: deque = deque(maxlen=60)
+    _history_lock = threading.Lock()
+    _collector_started = False
+
     def __init__(self):
         self.supervisor = get_supervisor()
         # Premier appel CPU global (amorçage du compteur)
         psutil.cpu_percent(interval=None)
+        # Démarrer le collecteur d'historique (une seule fois par processus)
+        if not DashboardService._collector_started:
+            DashboardService._collector_started = True
+            t = threading.Thread(target=self._collect_history, daemon=True, name="MetricsCollector")
+            t.start()
+
+    @classmethod
+    def _collect_history(cls):
+        """Thread daemon : échantillonne CPU + RAM toutes les 2 secondes."""
+        # Amorçage initial pour que cpu_percent() ait une baseline
+        psutil.cpu_percent(interval=None)
+        while True:
+            try:
+                cpu = round(psutil.cpu_percent(interval=None), 1)
+                mem = psutil.virtual_memory()
+                ram_pct = round(mem.percent, 1)
+                ts = int(time.time())
+                with cls._history_lock:
+                    cls._cpu_history.append({"t": ts, "v": cpu})
+                    cls._ram_history.append({"t": ts, "v": ram_pct})
+            except Exception:
+                pass
+            time.sleep(2)
+
+    @classmethod
+    def get_metrics_history(cls) -> Dict[str, Any]:
+        """Retourne les 60 derniers points CPU et RAM (liste de {t, v})."""
+        with cls._history_lock:
+            return {
+                "cpu": list(cls._cpu_history),
+                "ram": list(cls._ram_history),
+            }
 
     def _is_real_alert(self, anomaly: dict) -> bool:
         """Retourne True seulement si c'est une vraie menace (pas un audit/info)."""

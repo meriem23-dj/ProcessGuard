@@ -1,0 +1,25 @@
+{
+  "id": "app_high_cpu",
+  "name": "Processus CPU Intensif (D05 / HIGH_CPU)",
+  "description": "Sature délibérément le CPU via des calculs multi-threadés pour déclencher l'alerte HIGH_CPU du BehaviorRules.",
+  "executable": "python",
+  "args": ["experiments/demo_apps/app_high_cpu.py", "300"],
+  "working_directory": ".",
+
+  "enabled": true,
+  "auto_start": false,
+
+  "timeout": 300,
+  "stop_grace_period": 5,
+
+  "restart_policy": {
+    "enabled": true,
+    "max_restarts": 3,
+    "restart_delay": 2
+  },
+
+  "monitoring": {
+    "max_cpu_percent": 85,
+    "max_memory_mb": 300
+  }
+}

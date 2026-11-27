@@ -1,0 +1,27 @@
+{
+  "id": "app_heartbeat",
+  "name": "Service Heartbeat (HeartbeatMonitor / UNRESPONSIVE / F09)",
+  "description": "Émet un battement de vie toutes les 2 s puis cesse brusquement pour déclencher l'alerte HEARTBEAT_LOST et basculer l'état UNRESPONSIVE.",
+  "executable": "python",
+  "args": ["experiments/demo_apps/app_heartbeat.py", "300"],
+  "working_directory": ".",
+
+  "enabled": true,
+  "auto_start": false,
+
+  "timeout": 120,
+  "stop_grace_period": 5,
+
+  "restart_policy": {
+    "enabled": true,
+    "max_restarts": 3,
+    "restart_delay": 2
+  },
+
+  "monitoring": {
+    "heartbeat_enabled": true,
+    "heartbeat_timeout": 5,
+    "max_cpu_percent": 90,
+    "max_memory_mb": 100
+  }
+}

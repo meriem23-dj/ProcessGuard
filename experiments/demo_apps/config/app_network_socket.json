@@ -1,0 +1,25 @@
+{
+  "id": "app_network_socket",
+  "name": "Service Réseau Port 9999 (NetworkMonitor / F10)",
+  "description": "Ouvre un vrai socket TCP en écoute sur le port 9999 pour tester la détection de port réseau actif par NetworkMonitor.",
+  "executable": "python",
+  "args": ["experiments/demo_apps/app_network_socket.py", "9999", "300"],
+  "working_directory": ".",
+
+  "enabled": true,
+  "auto_start": false,
+
+  "timeout": 300,
+  "stop_grace_period": 5,
+
+  "restart_policy": {
+    "enabled": true,
+    "max_restarts": 2,
+    "restart_delay": 3
+  },
+
+  "monitoring": {
+    "max_cpu_percent": 90,
+    "max_memory_mb": 100
+  }
+}

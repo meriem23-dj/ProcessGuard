@@ -1,0 +1,26 @@
+{
+  "id": "app_tree_master",
+  "name": "Hiérarchie Multi-Processus (ProcessTree / PGID)",
+  "description": "Crée une vraie hiérarchie parent-enfants à 3 niveaux pour tester ProcessTree, build_tree() et l'arrêt de groupe par PGID (os.killpg).",
+  "executable": "python",
+  "args": ["experiments/demo_apps/app_tree_master.py", "300"],
+  "working_directory": ".",
+
+  "enabled": true,
+  "auto_start": false,
+
+  "timeout": 300,
+  "stop_grace_period": 5,
+
+  "restart_policy": {
+    "enabled": false,
+    "max_restarts": 0,
+    "restart_delay": 0
+  },
+
+  "monitoring": {
+    "max_cpu_percent": 90,
+    "max_memory_mb": 300,
+    "max_children": 10
+  }
+}

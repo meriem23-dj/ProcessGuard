@@ -266,6 +266,55 @@
             </div>
           </section>
 
+          <!-- GRAPHE TEMPS RÉEL : CPU % et RAM % (Historique 2 minutes glissantes) -->
+          <section class="metrics-chart-section">
+            <div class="navy-panel" style="padding:1rem 1.4rem 1.2rem;">
+              <div class="panel-top" style="margin-bottom:0.75rem;">
+                <div class="panel-top-left">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                  </svg>
+                  <span>Consommation en Temps Réel — 2 dernières minutes</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:1.2rem;font-size:0.72rem;color:#94a3b8;">
+                  <span style="display:flex;align-items:center;gap:0.35rem;">
+                    <span style="display:inline-block;width:18px;height:3px;background:#38bdf8;border-radius:2px;"></span>CPU %
+                  </span>
+                  <span style="display:flex;align-items:center;gap:0.35rem;">
+                    <span style="display:inline-block;width:18px;height:3px;background:#34d399;border-radius:2px;"></span>RAM %
+                  </span>
+                </div>
+              </div>
+              <!-- Graphe SVG pleine largeur -->
+              <div style="position:relative;height:120px;width:100%;">
+                <svg id="metricsChartSvg" viewBox="0 0 700 100" preserveAspectRatio="none"
+                     style="width:100%;height:100%;display:block;">
+                  <!-- Grille horizontale -->
+                  <line x1="0" y1="20" x2="700" y2="20" stroke="#1e3a5f" stroke-width="0.5"/>
+                  <line x1="0" y1="40" x2="700" y2="40" stroke="#1e3a5f" stroke-width="0.5"/>
+                  <line x1="0" y1="60" x2="700" y2="60" stroke="#1e3a5f" stroke-width="0.5"/>
+                  <line x1="0" y1="80" x2="700" y2="80" stroke="#1e3a5f" stroke-width="0.5"/>
+                  <!-- Courbe CPU (bleu) -->
+                  <polyline id="chartCpuLine" points="" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+                  <!-- Zone CPU remplie -->
+                  <polygon id="chartCpuFill" points="" fill="rgba(56,189,248,0.12)"/>
+                  <!-- Courbe RAM (vert) -->
+                  <polyline id="chartRamLine" points="" fill="none" stroke="#34d399" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+                  <!-- Zone RAM remplie -->
+                  <polygon id="chartRamFill" points="" fill="rgba(52,211,153,0.10)"/>
+                </svg>
+                <!-- Axes Y labels -->
+                <div style="position:absolute;top:0;left:0;height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:0 0 2px;pointer-events:none;">
+                  <span style="font-size:0.6rem;color:#475569;">100%</span>
+                  <span style="font-size:0.6rem;color:#475569;">75%</span>
+                  <span style="font-size:0.6rem;color:#475569;">50%</span>
+                  <span style="font-size:0.6rem;color:#475569;">25%</span>
+                  <span style="font-size:0.6rem;color:#475569;">0%</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
           <!-- MIDDLE SECTION : Arbre Hiérarchique Dynamique (1.6fr) + Politiques Moteur (1fr) -->
           <section class="mid-row">
             <!-- Panneau Arbre des Processus Réel (F14) -->

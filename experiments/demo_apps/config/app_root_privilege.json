@@ -1,0 +1,25 @@
+{
+  "id": "app_root_privilege",
+  "name": "Test Élévation Privilèges Root (SEC04 / ROOT_PROCESS)",
+  "description": "Simule un processus non autorisé qui acquiert ou tourne avec l'UID 0 (root). Teste PrivilegeMonitor (is_root, supervisor_is_root) et déclenche l'alerte critique ROOT_PROCESS.",
+  "executable": "python",
+  "args": ["experiments/demo_apps/app_root_privilege.py", "300"],
+  "working_directory": ".",
+
+  "enabled": true,
+  "auto_start": false,
+
+  "timeout": 300,
+  "stop_grace_period": 5,
+
+  "restart_policy": {
+    "enabled": false,
+    "max_restarts": 0,
+    "restart_delay": 0
+  },
+
+  "monitoring": {
+    "max_cpu_percent": 90,
+    "max_memory_mb": 100
+  }
+}

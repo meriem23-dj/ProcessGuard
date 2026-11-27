@@ -58,6 +58,11 @@ const API = {
     return await this.request('/monitoring/metrics');
   },
 
+  // 3b. Historique glissant CPU + RAM (60 points × 2 s)
+  async getMetricsHistory() {
+    return await this.request('/monitoring/history');
+  },
+
   // 4. Liste des Processus
   async getProcesses(filter = 'all', limit = 50, scope = 'test') {
     return await this.request(`/processes?filter=${filter}&limit=${limit}&scope=${scope}`);

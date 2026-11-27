@@ -1,0 +1,25 @@
+{
+  "id": "app_high_ram",
+  "name": "Processus Forte Mémoire (D05 / HIGH_MEMORY)",
+  "description": "Alloue progressivement des blocs mémoire (550 Mo) pour déclencher l'alerte HIGH_MEMORY du BehaviorRules.",
+  "executable": "python",
+  "args": ["experiments/demo_apps/app_high_ram.py", "550", "300"],
+  "working_directory": ".",
+
+  "enabled": true,
+  "auto_start": false,
+
+  "timeout": 300,
+  "stop_grace_period": 5,
+
+  "restart_policy": {
+    "enabled": true,
+    "max_restarts": 3,
+    "restart_delay": 2
+  },
+
+  "monitoring": {
+    "max_cpu_percent": 90,
+    "max_memory_mb": 500
+  }
+}

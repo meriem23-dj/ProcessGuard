@@ -158,9 +158,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const sparkCpu = document.getElementById('sparkCpu');
   const sparkRam = document.getElementById('sparkRam');
 
-  // Historique glissant pour les sparklines SVG
-  const cpuHistory = [29, 24, 26, 18, 23, 15, 20, 16, 25, 19];
-  const ramHistory = [29, 26, 24, 27, 24, 21, 23, 20, 22, 19];
+  // Historique glissant pour les sparklines SVG (mini courbes dans les KPI cards)
+  // Initialisées à 0 — remplies avec de vraies valeurs dès la première requête
+  const cpuHistory = new Array(10).fill(0);
+  const ramHistory = new Array(10).fill(0);
 
   function renderSparkline(element, history, minVal, maxVal) {
     if (!element) return;
@@ -172,6 +173,63 @@ document.addEventListener('DOMContentLoaded', () => {
       return `${x},${y}`;
     }).join(' ');
     element.setAttribute('points', points);
+  }
+
+  // =========================================================================
+  // GRAND GRAPHE TEMPS RÉEL — CPU % + RAM % (60 points × 2 s = 2 min)
+  // =========================================================================
+  const chartCpuLine = document.getElementById('chartCpuLine');
+  const chartCpuFill = document.getElementById('chartCpuFill');
+  const chartRamLine = document.getElementById('chartRamLine');
+  const chartRamFill = document.getElementById('chartRamFill');
+
+  /**
+   * Dessine une courbe SVG à partir d'un tableau de {t, v} (valeurs 0–100).
+   * ViewBox = 700 × 100 : x de 0 à 700, y de 0 (haut) à 100 (bas).
+   */
+  function renderMetricsChart(cpuPts, ramPts) {
+    if (!chartCpuLine) return;
+
+    function toPolyPoints(pts) {
+      if (!pts || pts.length === 0) return '';
+      const n = pts.length;
+      return pts.map((p, i) => {
+        const x = ((i / (n - 1 || 1)) * 700).toFixed(1);
+        const y = (100 - Math.max(0, Math.min(100, p.v))).toFixed(1);
+        return `${x},${y}`;
+      }).join(' ');
+    }
+
+    function toFillPoints(pts) {
+      // Polygon = courbe + retour sur la ligne de base (y=100)
+      if (!pts || pts.length === 0) return '';
+      const n = pts.length;
+      const curve = pts.map((p, i) => {
+        const x = ((i / (n - 1 || 1)) * 700).toFixed(1);
+        const y = (100 - Math.max(0, Math.min(100, p.v))).toFixed(1);
+        return `${x},${y}`;
+      }).join(' ');
+      const lastX = 700;
+      const firstX = 0;
+      return `${curve} ${lastX},100 ${firstX},100`;
+    }
+
+    if (chartCpuLine) chartCpuLine.setAttribute('points', toPolyPoints(cpuPts));
+    if (chartCpuFill) chartCpuFill.setAttribute('points', toFillPoints(cpuPts));
+    if (chartRamLine) chartRamLine.setAttribute('points', toPolyPoints(ramPts));
+    if (chartRamFill) chartRamFill.setAttribute('points', toFillPoints(ramPts));
+  }
+
+  async function loadMetricsChart() {
+    if (!API || !chartCpuLine) return;
+    try {
+      const res = await API.getMetricsHistory();
+      if (res && res.success && res.history) {
+        renderMetricsChart(res.history.cpu || [], res.history.ram || []);
+      }
+    } catch (_) {
+      // Backend pas encore prêt — on réessaiera au prochain cycle
+    }
   }
 
   function escapeHtml(text) {
@@ -282,9 +340,17 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // Construction partagée des boutons d'action et lignes de tableau processus
-  function buildProcessActionButtons(p, isServer, isSuspended, isSafe) {
+  function buildProcessActionButtons(p, isServer, isSuspended, isZombie, isSafe) {
     if (isServer) {
       return `<span style="color:#0ea5e9;font-size:0.75rem;font-weight:600;padding:0.2rem 0.5rem;background:rgba(14,165,233,0.1);border-radius:4px;">Moteur Actif</span>`;
+    }
+    // Un zombie est DÉJÀ MORT : SIGKILL ne sert à rien, seul waitpid() (via "Récolter") le supprime
+    if (isZombie) {
+      return `
+        <div class="action-btn-group">
+          <button class="btn-action-sm resume" title="Récolter le zombie (os.waitpid) — libère l'entrée de la table des processus" onclick="window.killProcess(${p.pid})" style="background:#7c3aed;">Récolter</button>
+        </div>
+      `;
     }
     if (isSuspended) {
       return `
@@ -324,15 +390,24 @@ document.addEventListener('DOMContentLoaded', () => {
     return processes.map(p => {
       const isServer = (p.name && p.name.includes('ProcessGuard')) || p.is_server;
       const isSuspended = p.status === 'suspended';
-      const isSafe = isServer || (!isSuspended && (p.status === 'safe' || p.status === 'running' || p.status === 'sleeping' || p.status === 'idle'));
+      // Un zombie a status='alert' et status_label contient 'Zombie' — prioritaire sur tout le reste
+      const isZombie = !isServer && (p.status_label || '').toLowerCase().includes('zombie');
+      const isSafe = isServer || (!isSuspended && !isZombie && (p.status === 'safe' || p.status === 'running' || p.status === 'sleeping' || p.status === 'idle'));
       const cpu = Number(p.cpu || p.cpu_percent || 0);
       const cpuFillWidth = Math.min(100, Math.max(5, cpu * 4));
       const defaultSuspect = includePpid ? 'Suspect' : 'Suspect (D01)';
-      const statusLabel = isServer ? 'Sécurisé' : (isSuspended ? 'Suspendu' : (isSafe ? 'Sécurisé' : (p.status_label || defaultSuspect)));
-      const statusClass = (isSuspended || isSafe) ? 'status-safe' : 'status-alert';
+      // Priorité d'affichage du label : Server > Zombie > Suspendu > Safe > Alert
+      const statusLabel = isServer ? 'Sécurisé'
+        : isZombie ? (p.status_label || 'Zombie (D03)')
+        : isSuspended ? 'Suspendu (SIGSTOP)'
+        : isSafe ? 'Sécurisé'
+        : (p.status_label || defaultSuspect);
+      const statusClass = isZombie ? 'status-alert'
+        : (isSuspended || isSafe) ? 'status-safe'
+        : 'status-alert';
       const ramStr = p.ram || (p.memory_mb ? `${p.memory_mb} MB` : '32 MB');
       const ppidVal = (p.ppid !== undefined && p.ppid !== null) ? p.ppid : (p.pid === 1 ? 0 : 1);
-      const actionBtns = buildProcessActionButtons(p, isServer, isSuspended, isSafe);
+      const actionBtns = buildProcessActionButtons(p, isServer, isSuspended, isZombie, isSafe);
 
       return `
         <tr>
@@ -1123,7 +1198,10 @@ document.addEventListener('DOMContentLoaded', () => {
   syncWithBackend();
   loadProcessTree();
   loadAlertsFeed();
+  loadMetricsChart();
   setInterval(syncWithBackend, 2500);
+  // Rafraîchir le graphe toutes les 4 secondes (il contient 60 points × 2 s = 2 min)
+  setInterval(loadMetricsChart, 4000);
 
   // Notification bell interaction : mène directement à la vue Sécurité
   const btnNotification = document.getElementById('btnNotification');

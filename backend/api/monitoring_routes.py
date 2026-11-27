@@ -28,6 +28,13 @@ def get_dashboard_data():
     return jsonify({"success": True, "data": summary})
 
 
+@monitoring_bp.route("/monitoring/history", methods=["GET"])
+def get_metrics_history():
+    """Retourne l'historique glissant CPU et RAM (60 points × 2 s = 2 min)."""
+    history = dashboard_service.get_metrics_history()
+    return jsonify({"success": True, "history": history})
+
+
 @monitoring_bp.route("/monitoring/weekly", methods=["GET"])
 def get_weekly_stats():
     """Retourne l'historique et la disponibilité sur 7 jours."""

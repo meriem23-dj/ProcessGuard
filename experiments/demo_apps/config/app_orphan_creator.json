@@ -1,0 +1,25 @@
+{
+  "id": "app_orphan_creator",
+  "name": "Générateur d'Orphelin (D04 / ORPHAN_DETECTED)",
+  "description": "Le père fork un enfant puis meurt immédiatement (os._exit). Le noyau Linux réattribue le PPID de l'enfant au processus init (PID 1). Teste find_orphans() de ProcessTree.",
+  "executable": "python",
+  "args": ["experiments/demo_apps/app_orphan_creator.py", "300"],
+  "working_directory": ".",
+
+  "enabled": true,
+  "auto_start": false,
+
+  "timeout": 300,
+  "stop_grace_period": 5,
+
+  "restart_policy": {
+    "enabled": false,
+    "max_restarts": 0,
+    "restart_delay": 0
+  },
+
+  "monitoring": {
+    "max_cpu_percent": 90,
+    "max_memory_mb": 100
+  }
+}

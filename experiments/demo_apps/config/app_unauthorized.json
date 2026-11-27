@@ -1,0 +1,25 @@
+{
+  "id": "app_unauthorized",
+  "name": "Test Exécutable Non Autorisé (SEC01 / NOT_WHITELISTED)",
+  "description": "Simule une tentative de lancement d'un binaire absent de la liste blanche (ProcessWhitelist). Le ProcessManager doit lever PermissionError, enregistrer l'état BLOCKED et émettre l'alerte NOT_WHITELISTED.",
+  "executable": "python",
+  "args": ["experiments/demo_apps/app_unauthorized.py"],
+  "working_directory": ".",
+
+  "enabled": true,
+  "auto_start": false,
+
+  "timeout": 10,
+  "stop_grace_period": 2,
+
+  "restart_policy": {
+    "enabled": false,
+    "max_restarts": 0,
+    "restart_delay": 0
+  },
+
+  "monitoring": {
+    "max_cpu_percent": 90,
+    "max_memory_mb": 100
+  }
+}

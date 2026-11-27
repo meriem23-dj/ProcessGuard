@@ -1,0 +1,25 @@
+{
+  "id": "app_suspicious_path",
+  "name": "Test Chemin Suspect /tmp (SEC03 / SUSPICIOUS_PATH)",
+  "description": "Tente d'exécuter un script depuis /tmp ou /dev/shm (répertoires à permissions 1777 : écriture universelle). Teste SuspiciousPathDetector et l'alerte SUSPICIOUS_PATH.",
+  "executable": "python",
+  "args": ["experiments/demo_apps/app_suspicious_path.py", "300"],
+  "working_directory": ".",
+
+  "enabled": true,
+  "auto_start": false,
+
+  "timeout": 300,
+  "stop_grace_period": 5,
+
+  "restart_policy": {
+    "enabled": false,
+    "max_restarts": 0,
+    "restart_delay": 0
+  },
+
+  "monitoring": {
+    "max_cpu_percent": 90,
+    "max_memory_mb": 100
+  }
+}
