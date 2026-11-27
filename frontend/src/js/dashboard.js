@@ -449,12 +449,12 @@ document.addEventListener('DOMContentLoaded', () => {
       y: 45
     });
 
-    const l1 = (tree.children || []).slice(0, 5);
+    const l1 = (tree.children || []).slice(0, 10);
     const l1Count = l1.length || 1;
 
     l1.forEach((child, i) => {
       const childId = `node-${child.pid}`;
-      const x1 = l1Count === 1 ? 360 : 90 + (i / (l1Count - 1)) * 540;
+      const x1 = l1Count === 1 ? 360 : 45 + (i / (l1Count - 1)) * 630;
       const isL1Alert = Boolean(child.alert || child.status === 'zombie' || child.status === 'alert' || child.status === 'suspect');
 
       nodes.push({
@@ -470,7 +470,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const l2 = (child.children || []).slice(0, 3);
       if (l2.length > 0) {
-        const spread = l2.length === 1 ? 0 : Math.min(220, 85 * (l2.length - 1));
+        const spread = l2.length === 1 ? 0 : Math.min(180, 60 * (l2.length - 1));
         l2.forEach((gc, j) => {
           const gcId = `node-${gc.pid}`;
           const x2 = l2.length === 1 ? x1 : x1 - spread / 2 + (j / (l2.length - 1)) * spread;
@@ -482,7 +482,7 @@ document.addEventListener('DOMContentLoaded', () => {
             name: gc.name,
             alert: isGcAlert,
             isRoot: false,
-            x: Math.round(Math.max(40, Math.min(680, x2))),
+            x: Math.round(Math.max(25, Math.min(695, x2))),
             y: 225
           });
           edges.push([childId, gcId, isGcAlert]);
@@ -510,10 +510,12 @@ document.addEventListener('DOMContentLoaded', () => {
       return `<path d="${pathD}" class="${edgeClass}" />`;
     }).join('');
 
+    const labelFontSize = nodes.length > 7 ? '9.5px' : '11px';
+
     const nodesSvg = nodes.map(n => {
       const isAlert = n.alert;
       const isRoot = n.isRoot;
-      const r = isRoot ? 22 : 16;
+      const r = isRoot ? 22 : (nodes.length > 7 ? 14 : 16);
       const nodeClass = isAlert ? 'tree-node-alert' : (isRoot ? 'tree-node-root' : 'tree-node-safe');
 
       let pingSvg = '';
@@ -529,8 +531,8 @@ document.addEventListener('DOMContentLoaded', () => {
         <g style="cursor: pointer;" ${clickAction} title="${escapeHtml(n.name)} (PID ${n.pid}) - Cliquer pour agir">
           ${pingSvg}
           <circle cx="${n.x}" cy="${n.y}" r="${r}" class="${nodeClass}" />
-          <text x="${n.x}" y="${n.y + 36}" text-anchor="middle" class="tree-label" style="font-size:11px;">${escapeHtml(n.name)}</text>
-          <text x="${n.x}" y="${n.y + 49}" text-anchor="middle" class="tree-sub-label">${n.pid}</text>
+          <text x="${n.x}" y="${n.y + 34}" text-anchor="middle" class="tree-label" style="font-size:${labelFontSize};">${escapeHtml(n.name)}</text>
+          <text x="${n.x}" y="${n.y + 46}" text-anchor="middle" class="tree-sub-label">${n.pid}</text>
         </g>
       `;
     }).join('');

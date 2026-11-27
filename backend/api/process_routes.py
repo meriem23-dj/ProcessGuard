@@ -92,7 +92,7 @@ def _is_node_alert(node: dict, anomaly_pids: set, check_resolved_pg: bool = Fals
     )
 
 
-def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 4, max_level2: int = 3) -> dict:
+def _prune_and_tag_tree(node: dict, anomaly_pids: set = None, max_level1: int = 10, max_level2: int = 4) -> dict:
     """
     Rend l'arbre SVG compact et lisible pour la supervision :
     - Noms explicites pour chaque nœud (résolution cmdline unifiée).
@@ -204,7 +204,11 @@ def get_process_tree():
 
     _collect_pids(tree)
 
-    demo_keywords = ["app_tree_master", "app_high_cpu", "app_high_ram", "app_network_socket", "demo_fork_children"]
+    demo_keywords = [
+        "app_tree_master", "app_high_cpu", "app_high_ram", 
+        "app_network_socket", "app_suspicious", "app_root", 
+        "app_zombie", "app_orphan", "demo_fork_children"
+    ]
     for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
         try:
             pinfo = proc.info
@@ -221,7 +225,7 @@ def get_process_tree():
         except Exception:
             pass
 
-    tree = _prune_and_tag_tree(tree, anomaly_pids=anomaly_pids, max_level1=4, max_level2=3)
+    tree = _prune_and_tag_tree(tree, anomaly_pids=anomaly_pids, max_level1=10, max_level2=4)
 
     return jsonify({"success": True, "scope": scope, "tree": tree})
 
