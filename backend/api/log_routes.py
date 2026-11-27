@@ -152,7 +152,17 @@ def get_logs():
 
         ret_suffix = f" | returncode={ret}" if ret is not None else ""
         ts_full = datetime.fromtimestamp(ev.get("timestamp", time.time())).strftime("%Y-%m-%d %H:%M:%S")
-        msg = f"{ts_full} | {level} | Thread-3 | {task} | {pid_str} | {action_desc}{ret_suffix}"
+
+        if "RESTART" in ev_type:
+            thread_str = "Thread-4"
+        elif "TIMEOUT" in ev_type or "STOP" in ev_type or "KILL" in ev_type or "TERMINAT" in ev_type or "INCIDENT" in ev_type:
+            thread_str = "Thread-3"
+        elif "START" in ev_type or "CPU" in ev_type or "MEM" in ev_type or "CHILD" in ev_type:
+            thread_str = "Thread-2"
+        else:
+            thread_str = "Thread-2"
+
+        msg = f"{ts_full} | {level} | {thread_str} | {task} | {pid_str} | {action_desc}{ret_suffix}"
 
         if msg not in seen_msgs:
             formatted_logs.append({

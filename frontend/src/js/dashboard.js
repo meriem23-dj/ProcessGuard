@@ -854,10 +854,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 pid: pid,
                 msg: remainder,
                 details: {
-                  debut: `${timeOnly.substring(0, 8)} · ${remainder}`,
-                  fin: remainder.includes('terminated') ? `${timeOnly.substring(0, 8)} · Process terminated` : 'En cours',
-                  erreur: (finalLvl.includes('ERR') || finalLvl.includes('CRIT')) ? remainder : (finalLvl.includes('WARN') ? remainder : 'Aucune'),
-                  returncode: retVal
+                  debut: `${timeOnly.substring(0, 8)} · ${task === 'RestartPolicy' ? 'RestartPolicy' : remainder}`,
+                  fin: remainder.includes('Max restarts') ? 'Arrêt définitif' : (remainder.includes('Restart scheduled') ? 'En attente (délai 2.0s)' : (remainder.includes('terminated') ? `${timeOnly.substring(0, 8)} · Process terminated` : 'En cours')),
+                  erreur: remainder.includes('Max restarts') ? 'Plafond maximal atteint (3/3)' : (remainder.includes('Restart scheduled') ? 'Planification' : ((finalLvl.includes('ERR') || finalLvl.includes('CRIT')) ? remainder : (finalLvl.includes('WARN') ? remainder : 'Aucune'))),
+                  returncode: remainder.includes('Max restarts') ? 'BLOCKED' : (remainder.includes('Restart scheduled') ? 'En attente' : retVal)
                 }
               };
             }
@@ -963,10 +963,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 pid: pid,
                 msg: remainder,
                 details: {
-                  debut: `${timeOnly.substring(0, 8)} · ${remainder}`,
-                  fin: remainder.includes('terminated') ? `${timeOnly.substring(0, 8)} · Process terminated` : 'En cours',
-                  erreur: (finalLvl.includes('ERR') || finalLvl.includes('CRIT')) ? remainder : (finalLvl.includes('WARN') ? remainder : 'Aucune'),
-                  returncode: retVal
+                  debut: `${timeOnly.substring(0, 8)} · ${task === 'RestartPolicy' ? 'RestartPolicy' : remainder}`,
+                  fin: remainder.includes('Max restarts') ? 'Arrêt définitif' : (remainder.includes('Restart scheduled') ? 'En attente (délai 2.0s)' : (remainder.includes('terminated') ? `${timeOnly.substring(0, 8)} · Process terminated` : 'En cours')),
+                  erreur: remainder.includes('Max restarts') ? 'Plafond maximal atteint (3/3)' : (remainder.includes('Restart scheduled') ? 'Planification' : ((finalLvl.includes('ERR') || finalLvl.includes('CRIT')) ? remainder : (finalLvl.includes('WARN') ? remainder : 'Aucune'))),
+                  returncode: remainder.includes('Max restarts') ? 'BLOCKED' : (remainder.includes('Restart scheduled') ? 'En attente' : retVal)
                 }
               };
             }
