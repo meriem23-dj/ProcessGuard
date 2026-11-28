@@ -428,6 +428,48 @@ def resume_process(pid: int):
     return jsonify({"success": True, "message": f"Processus PID {pid} réactivé avec succès (SIGCONT)."})
 
 
+@process_bp.route("/processes/groups", methods=["GET"])
+def list_process_groups():
+    """
+    Retourne les processus supervisés regroupés par PGID (Process Group ID).
+    Couvre le cas général PPID ≠ PGID : un processus peut avoir un parent différent
+    de son chef de groupe (ex. : petits-enfants qui héritent du PGID du grand-père).
+    Format : [{pgid, leader_pid, leader_name, members: [{pid, ppid, pgid, name, cpu, ram, status}]}]
+    """
+    procs = dashboard_service.get_active_processes(limit=200, scope="supervised")
+
+    # Grouper par PGID
+    groups: dict = {}
+    for p in procs:
+        pid = p.get("pid")
+        try:
+            pgid = os.getpgid(pid) if hasattr(os, "getpgid") else pid
+        except (OSError, ProcessLookupError):
+            pgid = pid  # Fallback : PGID = PID si non lisible
+
+        p["pgid"] = pgid
+        if pgid not in groups:
+            groups[pgid] = []
+        groups[pgid].append(p)
+
+    # Construire la réponse : pour chaque groupe, identifier le leader (PID = PGID)
+    result = []
+    for pgid, members in sorted(groups.items()):
+        leader = next((m for m in members if m.get("pid") == pgid), members[0])
+        # Cas PPID ≠ PGID : signaler les membres dont le parent direct n'est pas le leader
+        for m in members:
+            m["ppid_ne_pgid"] = (m.get("ppid") != pgid and m.get("pid") != pgid)
+        result.append({
+            "pgid": pgid,
+            "leader_pid": leader.get("pid"),
+            "leader_name": leader.get("name", f"groupe-{pgid}"),
+            "member_count": len(members),
+            "members": members,
+        })
+
+    return jsonify({"success": True, "group_count": len(result), "groups": result})
+
+
 @process_bp.route("/demo/start", methods=["POST"])
 def start_demo_fleet():
     """Démarre la flotte complète des processus de démonstration."""

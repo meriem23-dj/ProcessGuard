@@ -68,6 +68,11 @@ const API = {
     return await this.request(`/processes?filter=${filter}&limit=${limit}&scope=${scope}`);
   },
 
+  // 4b. Groupes de processus par PGID
+  async getProcessGroups() {
+    return await this.request('/processes/groups');
+  },
+
   // 5. Arborescence Processus
   async getProcessTree(rootPid = 1, scope = 'test') {
     return await this.request(`/processes/tree?root_pid=${rootPid}&scope=${scope}`);

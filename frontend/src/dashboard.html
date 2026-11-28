@@ -427,24 +427,46 @@
               <div>
                 <span class="title">Liste de tous les processus supervisés</span>
               </div>
-              <span class="ts" id="lblScopeDesc">Surveillance continue</span>
+              <!-- Onglets Processus / Groupes -->
+              <div style="display:flex;align-items:center;gap:0.5rem;">
+                <button id="tabBtnProcesses" onclick="window.switchProcTab('processes')"
+                  style="padding:0.25rem 0.9rem;border-radius:999px;border:none;font-size:0.75rem;font-weight:600;cursor:pointer;background:#38bdf8;color:#072D69;">
+                  Processus
+                </button>
+                <button id="tabBtnGroups" onclick="window.switchProcTab('groups')"
+                  style="padding:0.25rem 0.9rem;border-radius:999px;border:none;font-size:0.75rem;font-weight:600;cursor:pointer;background:rgba(255,255,255,0.08);color:#94a3b8;">
+                  Groupes (PGID)
+                </button>
+                <span class="ts" id="lblScopeDesc">Surveillance continue</span>
+              </div>
             </div>
-            <table class="proc-table">
-              <thead>
-                <tr>
-                  <th>Nom</th>
-                  <th>PID</th>
-                  <th>PPID</th>
-                  <th>CPU (% cœur)</th>
-                  <th>RAM</th>
-                  <th>État</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody id="allProcTableBody">
-                <!-- Rempli en direct -->
-              </tbody>
-            </table>
+
+            <!-- Sous-vue : Liste individuelle -->
+            <div id="subview-processes">
+              <table class="proc-table">
+                <thead>
+                  <tr>
+                    <th>Nom</th>
+                    <th>PID</th>
+                    <th>PPID</th>
+                    <th>CPU (% cœur)</th>
+                    <th>RAM</th>
+                    <th>État</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="allProcTableBody">
+                  <!-- Rempli en direct -->
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Sous-vue : Groupes par PGID -->
+            <div id="subview-groups" style="display:none;">
+              <div id="groupsContainer" style="display:flex;flex-direction:column;gap:0.75rem;margin-top:0.5rem;">
+                <p style="color:#94a3b8;font-size:0.8rem;">Chargement des groupes...</p>
+              </div>
+            </div>
           </div>
         </div>
 

@@ -502,6 +502,89 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // =========================================================================
+  // VUE GROUPES PAR PGID  –  Supervision par groupe de processus POSIX
+  // =========================================================================
+  let _currentProcTab = 'processes';
+
+  window.switchProcTab = function(tab) {
+    _currentProcTab = tab;
+    const subProc   = document.getElementById('subview-processes');
+    const subGroups = document.getElementById('subview-groups');
+    const btnProc   = document.getElementById('tabBtnProcesses');
+    const btnGroups = document.getElementById('tabBtnGroups');
+
+    if (tab === 'processes') {
+      if (subProc)   subProc.style.display   = '';
+      if (subGroups) subGroups.style.display = 'none';
+      if (btnProc)   { btnProc.style.background   = '#38bdf8'; btnProc.style.color   = '#072D69'; }
+      if (btnGroups) { btnGroups.style.background = 'rgba(255,255,255,0.08)'; btnGroups.style.color = '#94a3b8'; }
+      loadAllProcesses();
+    } else {
+      if (subProc)   subProc.style.display   = 'none';
+      if (subGroups) subGroups.style.display = '';
+      if (btnGroups) { btnGroups.style.background = '#38bdf8'; btnGroups.style.color = '#072D69'; }
+      if (btnProc)   { btnProc.style.background   = 'rgba(255,255,255,0.08)'; btnProc.style.color = '#94a3b8'; }
+      loadProcessGroups();
+    }
+  };
+
+  async function loadProcessGroups() {
+    const container = document.getElementById('groupsContainer');
+    if (!container || !API) return;
+    try {
+      const res = await API.getProcessGroups();
+      if (!res || !res.success || !res.groups || res.groups.length === 0) {
+        container.innerHTML = '<p style="color:#94a3b8;font-size:0.8rem;">Aucun groupe de processus détecté.</p>';
+        return;
+      }
+
+      container.innerHTML = res.groups.map(group => {
+        const memberRows = group.members.map(m => {
+          const ppidNePgid = m.ppid_ne_pgid;
+          const badge = ppidNePgid
+            ? `<span style="font-size:0.65rem;background:rgba(251,191,36,0.15);color:#fbbf24;padding:1px 6px;border-radius:4px;border:1px solid rgba(251,191,36,0.3);">PPID≠PGID</span>`
+            : `<span style="font-size:0.65rem;background:rgba(52,211,153,0.1);color:#34d399;padding:1px 6px;border-radius:4px;border:1px solid rgba(52,211,153,0.2);">PPID=PGID</span>`;
+          const isZombie = (m.status_label || '').toLowerCase().includes('zombie');
+          const statusCls = m.status === 'alert' ? 'status-alert' : 'status-safe';
+          const statusLbl = isZombie ? (m.status_label || 'Zombie') : (m.status_label || (m.status === 'safe' ? 'Sécurisé' : 'Actif'));
+          return `
+            <tr>
+              <td class="name">${escapeHtml(m.name || '—')}</td>
+              <td class="pid">${m.pid}</td>
+              <td>${m.ppid !== undefined ? m.ppid : '—'}</td>
+              <td>${m.pgid !== undefined ? m.pgid : '—'}</td>
+              <td>${badge}</td>
+              <td><span class="${statusCls}">${escapeHtml(statusLbl)}</span></td>
+            </tr>`;
+        }).join('');
+
+        const hasNePgid = group.members.some(m => m.ppid_ne_pgid);
+        const groupBorder = hasNePgid ? '#fbbf24' : '#38bdf8';
+        return `
+          <div style="border-left:3px solid ${groupBorder};padding:0.6rem 0.8rem;background:rgba(255,255,255,0.03);border-radius:0.5rem;">
+            <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.5rem;">
+              <span style="font-size:0.8rem;font-weight:600;color:#e2e8f0;">Groupe PGID=${group.pgid}</span>
+              <span style="font-size:0.72rem;color:#94a3b8;">Leader : <b style="color:#38bdf8;">${escapeHtml(group.leader_name)}</b> (PID ${group.leader_pid})</span>
+              <span style="font-size:0.68rem;color:#64748b;">${group.member_count} membre${group.member_count > 1 ? 's' : ''}</span>
+              ${hasNePgid ? '<span style="font-size:0.65rem;background:rgba(251,191,36,0.1);color:#fbbf24;padding:1px 7px;border-radius:4px;">⚠ Membres indirects (PPID≠PGID)</span>' : ''}
+            </div>
+            <table class="proc-table" style="margin:0;">
+              <thead>
+                <tr>
+                  <th>Nom</th><th>PID</th><th>PPID</th><th>PGID</th><th>Relation</th><th>État</th>
+                </tr>
+              </thead>
+              <tbody>${memberRows}</tbody>
+            </table>
+          </div>`;
+      }).join('');
+
+    } catch (err) {
+      container.innerHTML = `<p style="color:#f43f5e;font-size:0.8rem;">Erreur chargement groupes : ${escapeHtml(err.message)}</p>`;
+    }
+  }
+
+  // =========================================================================
   // Rendu de l'Arbre Hiérarchique Dynamique des Processus (Section F14)
   // =========================================================================
   const processTreeContainer = document.getElementById('processTreeContainer');
@@ -1165,7 +1248,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (activePanel.id === 'view-logs') {
               loadLogs();
             } else if (activePanel.id === 'view-processes') {
-              loadAllProcesses();
+              if (_currentProcTab === 'groups') {
+                loadProcessGroups();
+              } else {
+                loadAllProcesses();
+              }
             } else if (activePanel.id === 'view-security') {
               loadSecurityView();
             }
