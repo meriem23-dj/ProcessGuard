@@ -1,2 +1,12 @@
+# Core runtime dependencies
 Flask>=2.2
 psutil>=5.9
+
+# Development & testing dependencies
+pytest>=7.0
+pytest-cov
+ruff
+
+# Optional extensions (commented out)
+# watchdog
+# Flask-Limiter
