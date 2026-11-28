@@ -3,6 +3,7 @@ Tests unitaires pour l'API REST Flask de ProcessGuard (Section 6.2).
 Valide le bon fonctionnement de tous les endpoints exposés au frontend Electron.
 """
 
+import os
 import pytest
 from backend.app import create_app
 
@@ -145,6 +146,39 @@ def test_process_actions(client):
     res_int = client.post(f"/api/processes/{test_pid}/interrupt")
     assert res_int.status_code == 200
     assert res_int.get_json()["success"] is True
+
+
+def test_process_groups_api(client):
+    """Vérifie l'endpoint /api/processes/groups et le contrôle de groupe (stop / kill)."""
+    # 1. Lister les groupes de processus
+    res_list = client.get("/api/processes/groups")
+    assert res_list.status_code == 200
+    data = res_list.get_json()
+    assert data["success"] is True
+    assert "groups" in data
+    assert "group_count" in data
+
+    # 2. Arrêt gracieux d'un groupe (SIGTERM)
+    test_pgid = 99998
+    res_stop = client.post(f"/api/processes/groups/{test_pgid}/stop")
+    assert res_stop.status_code == 200
+    stop_data = res_stop.get_json()
+    assert stop_data["success"] is True
+    assert stop_data["pgid"] == test_pgid
+
+    # 3. Arrêt forcé d'un groupe (SIGKILL)
+    test_pgid_kill = 99997
+    res_kill = client.post(f"/api/processes/groups/{test_pgid_kill}/kill")
+    assert res_kill.status_code == 200
+    kill_data = res_kill.get_json()
+    assert kill_data["success"] is True
+    assert kill_data["pgid"] == test_pgid_kill
+
+    # 4. Protection du superviseur ProcessGuard (PID du processus courant)
+    my_pid = os.getpid()
+    res_prot = client.post(f"/api/processes/groups/{my_pid}/kill")
+    assert res_prot.status_code == 403
+    assert res_prot.get_json()["success"] is False
 
 
 

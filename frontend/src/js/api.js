@@ -73,6 +73,14 @@ const API = {
     return await this.request('/processes/groups');
   },
 
+  async stopProcessGroup(pgid) {
+    return await this.request(`/processes/groups/${pgid}/stop`, { method: 'POST' });
+  },
+
+  async killProcessGroup(pgid) {
+    return await this.request(`/processes/groups/${pgid}/kill`, { method: 'POST' });
+  },
+
   // 5. Arborescence Processus
   async getProcessTree(rootPid = 1, scope = 'test') {
     return await this.request(`/processes/tree?root_pid=${rootPid}&scope=${scope}`);

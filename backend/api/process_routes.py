@@ -11,6 +11,7 @@ from flask import Blueprint, jsonify, request
 import psutil
 
 from backend.monitoring.process_tree import build_tree
+from backend.platform.linux_process import kill_group, SIGKILL, SIGTERM
 from backend.services.dashboard_service import DashboardService
 from backend.services.supervisor_service import get_supervisor
 from backend.utils.logger import get_logger
@@ -468,6 +469,130 @@ def list_process_groups():
         })
 
     return jsonify({"success": True, "group_count": len(result), "groups": result})
+
+
+@process_bp.route("/processes/groups/<int:pgid>/stop", methods=["POST"])
+def stop_process_group(pgid: int):
+    """
+    Envoie un signal d'arrêt gracieux (SIGTERM) à l'intégralité du groupe de processus PGID.
+    Sous Linux, utilise kill_group(pgid, SIGTERM) -> os.killpg().
+    Sous Windows / fallback, envoie terminate() à chaque membre identifié du groupe.
+    """
+    supervisor = get_supervisor()
+    procs = dashboard_service.get_active_processes(limit=200, scope="supervised")
+    group_members = []
+    for p in procs:
+        pid = p.get("pid")
+        try:
+            p_pgid = os.getpgid(pid) if hasattr(os, "getpgid") else pid
+        except Exception:
+            p_pgid = pid
+        if p_pgid == pgid:
+            group_members.append(p)
+
+    my_pid = os.getpid()
+    if pgid == my_pid or any(m.get("pid") == my_pid for m in group_members):
+        return jsonify({"success": False, "error": "Action interdite : impossible d'arrêter le groupe du superviseur ProcessGuard."}), 403
+
+    stopped_pids = []
+    if sys.platform.startswith("linux") or os.name == "posix":
+        try:
+            kill_group(pgid, SIGTERM)
+        except Exception as e:
+            logger.warning(f"kill_group({pgid}, SIGTERM) exception : {e}")
+
+    for m in group_members:
+        pid = m.get("pid")
+        if pid and pid != my_pid:
+            try:
+                proc = psutil.Process(pid)
+                proc.terminate()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+            supervisor.terminate_process(pid, force=False)
+            stopped_pids.append(pid)
+
+    supervisor.events.publish(
+        "PROCESS_GROUP_STOPPED",
+        {
+            "pgid": pgid,
+            "members": stopped_pids,
+            "reason": f"Signal SIGTERM (Arrêt gracieux) diffusé à l'ensemble du groupe PGID={pgid}",
+            "severity": "WARNING",
+        }
+    )
+    logger.info(f"Groupe PGID {pgid} arrêté (SIGTERM diffusé aux PIDs {stopped_pids}).")
+    return jsonify({
+        "success": True,
+        "message": f"Groupe PGID {pgid} arrêté avec succès (SIGTERM).",
+        "pgid": pgid,
+        "stopped_pids": stopped_pids,
+    })
+
+
+@process_bp.route("/processes/groups/<int:pgid>/kill", methods=["POST"])
+def kill_process_group(pgid: int):
+    """
+    Envoie un signal d'arrêt forcé immédiat (SIGKILL) à l'intégralité du groupe de processus PGID.
+    Sous Linux, utilise kill_group(pgid, SIGKILL) -> os.killpg().
+    Récolte également les éventuels zombies du groupe avec waitpid().
+    """
+    supervisor = get_supervisor()
+    procs = dashboard_service.get_active_processes(limit=200, scope="supervised")
+    group_members = []
+    for p in procs:
+        pid = p.get("pid")
+        try:
+            p_pgid = os.getpgid(pid) if hasattr(os, "getpgid") else pid
+        except Exception:
+            p_pgid = pid
+        if p_pgid == pgid:
+            group_members.append(p)
+
+    my_pid = os.getpid()
+    if pgid == my_pid or any(m.get("pid") == my_pid for m in group_members):
+        return jsonify({"success": False, "error": "Action interdite : impossible de tuer le groupe du superviseur ProcessGuard."}), 403
+
+    killed_pids = []
+    if sys.platform.startswith("linux") or os.name == "posix":
+        try:
+            kill_group(pgid, SIGKILL)
+        except Exception as e:
+            logger.warning(f"kill_group({pgid}, SIGKILL) exception : {e}")
+
+    for m in group_members:
+        pid = m.get("pid")
+        if pid and pid != my_pid:
+            try:
+                proc = psutil.Process(pid)
+                if proc.status() == psutil.STATUS_ZOMBIE:
+                    try:
+                        os.waitpid(pid, os.WNOHANG)
+                    except Exception:
+                        pass
+                else:
+                    proc.kill()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+            supervisor.terminate_process(pid, force=True)
+            killed_pids.append(pid)
+
+    supervisor.events.publish(
+        "PROCESS_GROUP_KILLED",
+        {
+            "pgid": pgid,
+            "members": killed_pids,
+            "reason": f"Signal SIGKILL (Arrêt forcé immédiat) diffusé à l'ensemble du groupe PGID={pgid}",
+            "severity": "CRITICAL",
+        }
+    )
+    logger.info(f"Groupe PGID {pgid} neutralisé (SIGKILL diffusé aux PIDs {killed_pids}).")
+    return jsonify({
+        "success": True,
+        "message": f"Groupe PGID {pgid} neutralisé avec succès (SIGKILL).",
+        "pgid": pgid,
+        "killed_pids": killed_pids,
+    })
 
 
 @process_bp.route("/demo/start", methods=["POST"])

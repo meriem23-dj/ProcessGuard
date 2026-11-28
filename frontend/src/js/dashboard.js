@@ -331,11 +331,49 @@ document.addEventListener('DOMContentLoaded', () => {
         alert(res.message || `Signal SIGKILL transmis au PID ${pid}.`);
         syncWithBackend();
         loadAllProcesses();
+        loadProcessGroups();
         loadProcessTree();
         loadAlertsFeed();
       }
     } catch (err) {
       alert(`Erreur lors du kill : ${err.message}`);
+    }
+  };
+
+  // =========================================================================
+  // Contrôle par Groupe de Processus POSIX (PGID)
+  // =========================================================================
+  window.stopProcessGroup = async function(pgid) {
+    if (!confirm(`Envoyer le signal d'arrêt gracieux SIGTERM à l'intégralité du groupe PGID ${pgid} ?\n(Signal diffusé à tous les membres du groupe)`)) return;
+    try {
+      if (API) {
+        const res = await API.stopProcessGroup(pgid);
+        alert(res.message || `Signal SIGTERM transmis au groupe PGID ${pgid}.`);
+        syncWithBackend();
+        loadProcessGroups();
+        loadAllProcesses();
+        loadProcessTree();
+        loadAlertsFeed();
+      }
+    } catch (err) {
+      alert(`Erreur lors de l'arrêt du groupe : ${err.message}`);
+    }
+  };
+
+  window.killProcessGroup = async function(pgid) {
+    if (!confirm(`ATTENTION : Arrêt forcé immédiat (SIGKILL) de TOUS les processus du groupe PGID ${pgid} ?\n(Nettoie aussi les éventuels zombies)`)) return;
+    try {
+      if (API) {
+        const res = await API.killProcessGroup(pgid);
+        alert(res.message || `Groupe PGID ${pgid} neutralisé (SIGKILL).`);
+        syncWithBackend();
+        loadProcessGroups();
+        loadAllProcesses();
+        loadProcessTree();
+        loadAlertsFeed();
+      }
+    } catch (err) {
+      alert(`Erreur lors du kill du groupe : ${err.message}`);
     }
   };
 
@@ -348,7 +386,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (isZombie) {
       return `
         <div class="action-btn-group">
-          <button class="btn-action-sm resume" title="Récolter le zombie (os.waitpid) — libère l'entrée de la table des processus" onclick="window.killProcess(${p.pid})" style="background:#7c3aed;">Récolter</button>
+          <button class="btn-action-sm reap" title="Récolter le zombie (os.waitpid) — libère l'entrée de la table des processus" onclick="window.killProcess(${p.pid})">Récolter</button>
         </div>
       `;
     }
@@ -539,6 +577,16 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       container.innerHTML = res.groups.map(group => {
+        const isServerGroup = group.members.some(m => m.is_server || (m.name && m.name.includes('ProcessGuard')));
+        const groupActionsHtml = isServerGroup
+          ? `<span style="color:#0ea5e9;font-size:0.72rem;font-weight:600;padding:0.2rem 0.5rem;background:rgba(14,165,233,0.1);border-radius:4px;margin-left:auto;">Moteur Actif</span>`
+          : `
+            <div class="action-btn-group" style="margin-left:auto;">
+              <button class="btn-action-sm stop" title="Arrêt gracieux du groupe complet (SIGTERM)" onclick="window.stopProcessGroup(${group.pgid})">Arrêter Groupe</button>
+              <button class="btn-action-sm kill" title="Arrêt forcé immédiat du groupe complet (SIGKILL)" onclick="window.killProcessGroup(${group.pgid})">Tuer Groupe</button>
+            </div>
+          `;
+
         const memberRows = group.members.map(m => {
           const ppidNePgid = m.ppid_ne_pgid;
           const badge = ppidNePgid
@@ -547,6 +595,12 @@ document.addEventListener('DOMContentLoaded', () => {
           const isZombie = (m.status_label || '').toLowerCase().includes('zombie');
           const statusCls = m.status === 'alert' ? 'status-alert' : 'status-safe';
           const statusLbl = isZombie ? (m.status_label || 'Zombie') : (m.status_label || (m.status === 'safe' ? 'Sécurisé' : 'Actif'));
+
+          const isServer = (m.name && m.name.includes('ProcessGuard')) || m.is_server;
+          const isSuspended = m.status === 'suspended';
+          const isSafe = isServer || (!isSuspended && !isZombie && (m.status === 'safe' || m.status === 'running' || m.status === 'sleeping' || m.status === 'idle'));
+          const actionBtns = buildProcessActionButtons(m, isServer, isSuspended, isZombie, isSafe);
+
           return `
             <tr>
               <td class="name">${escapeHtml(m.name || '—')}</td>
@@ -555,6 +609,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <td>${m.pgid !== undefined ? m.pgid : '—'}</td>
               <td>${badge}</td>
               <td><span class="${statusCls}">${escapeHtml(statusLbl)}</span></td>
+              <td>${actionBtns}</td>
             </tr>`;
         }).join('');
 
@@ -562,16 +617,17 @@ document.addEventListener('DOMContentLoaded', () => {
         const groupBorder = hasNePgid ? '#fbbf24' : '#38bdf8';
         return `
           <div style="border-left:3px solid ${groupBorder};padding:0.6rem 0.8rem;background:rgba(255,255,255,0.03);border-radius:0.5rem;">
-            <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.5rem;">
+            <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.5rem;flex-wrap:wrap;">
               <span style="font-size:0.8rem;font-weight:600;color:#e2e8f0;">Groupe PGID=${group.pgid}</span>
               <span style="font-size:0.72rem;color:#94a3b8;">Leader : <b style="color:#38bdf8;">${escapeHtml(group.leader_name)}</b> (PID ${group.leader_pid})</span>
               <span style="font-size:0.68rem;color:#64748b;">${group.member_count} membre${group.member_count > 1 ? 's' : ''}</span>
               ${hasNePgid ? '<span style="font-size:0.65rem;background:rgba(251,191,36,0.1);color:#fbbf24;padding:1px 7px;border-radius:4px;">⚠ Membres indirects (PPID≠PGID)</span>' : ''}
+              ${groupActionsHtml}
             </div>
             <table class="proc-table" style="margin:0;">
               <thead>
                 <tr>
-                  <th>Nom</th><th>PID</th><th>PPID</th><th>PGID</th><th>Relation</th><th>État</th>
+                  <th>Nom</th><th>PID</th><th>PPID</th><th>PGID</th><th>Relation</th><th>État</th><th>Action</th>
                 </tr>
               </thead>
               <tbody>${memberRows}</tbody>

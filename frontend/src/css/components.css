@@ -834,6 +834,20 @@
   color: var(--foreground);
 }
 
+/* Action: Récolter (waitpid / moissonnage Zombie D03) */
+.btn-action-sm.reap {
+  background: rgba(77, 217, 232, 0.22);
+  color: #072D69;
+  border-color: rgba(77, 217, 232, 0.5);
+  font-weight: 700;
+}
+.btn-action-sm.reap:hover {
+  background: var(--safe);
+  color: var(--navy);
+  border-color: var(--safe);
+  box-shadow: 0 2px 8px rgba(77, 217, 232, 0.4);
+}
+
 /* Action: Tuer (SIGKILL) */
 .btn-action-sm.kill {
   background: rgba(253, 110, 136, 0.12);
