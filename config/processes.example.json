@@ -53,7 +53,7 @@
         "heartbeat_enabled": true,
         "heartbeat_timeout": 10,
         "max_cpu_percent": 80,
-        "max_memory_mb": 300
+        "max_memory_mb": 500
       }
     },
 
